@@ -98,7 +98,15 @@ class CalculatorTool(Tool):
             raise ToolExecutionError(
                 f"cannot evaluate expression: {exc}", tool=self.name
             ) from exc
-        return _format_number(value)
+
+        try:
+            return _format_number(value)
+        except ValueError as exc:
+            # Python 3.11+ refuses to stringify ints above ~4300 digits.
+            raise ToolExecutionError(
+                "the result is too large to display; simplify the expression",
+                tool=self.name,
+            ) from exc
 
     # -- safe AST walker ------------------------------------------------------
 
@@ -140,7 +148,16 @@ class CalculatorTool(Tool):
                     "keyword arguments are not supported", tool=self.name
                 )
             arguments = [self._evaluate(arg) for arg in node.args]
+            if node.func.id == "pow":
+                if len(arguments) != 2:
+                    raise ToolExecutionError("pow takes exactly two arguments", tool=self.name)
+                return self._apply_pow(arguments[0], arguments[1])
             return self._FUNCTIONS[node.func.id](*arguments)
+
+        if isinstance(node, ast.JoinedStr):
+            raise ToolExecutionError(
+                "string formatting is not supported; use numbers only", tool=self.name
+            )
 
         raise ToolExecutionError(
             f"unsupported syntax: {type(node).__name__}", tool=self.name
@@ -162,10 +179,14 @@ class CalculatorTool(Tool):
         if isinstance(op, ast.Mod):
             return left % right
         if isinstance(op, ast.Pow):
-            if abs(right) > _MAX_EXPONENT:
-                raise ToolExecutionError(
-                    f"exponent magnitude above {_MAX_EXPONENT} is not allowed",
-                    tool=self.name,
-                )
-            return left**right
+            return self._apply_pow(left, right)
         raise ToolExecutionError("unsupported binary operator", tool=self.name)
+
+    def _apply_pow(self, base: int | float, exponent: int | float) -> int | float:
+        """Exponentiation shared by the ``**`` operator and ``pow()``."""
+        if abs(exponent) > _MAX_EXPONENT:
+            raise ToolExecutionError(
+                f"exponent magnitude above {_MAX_EXPONENT} is not allowed",
+                tool=self.name,
+            )
+        return base**exponent
