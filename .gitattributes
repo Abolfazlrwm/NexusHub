@@ -1,0 +1,10 @@
+# Normalize line endings: this repo is developed on Linux and CI runs on
+# Linux, so everything is LF. Git decides text vs binary per file.
+* text=auto eol=lf
+
+# Windows-safe binary exceptions (never diff or merge these).
+*.png binary
+*.jpg binary
+*.ico binary
+*.db binary
+*.woff2 binary
