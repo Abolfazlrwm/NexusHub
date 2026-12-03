@@ -91,6 +91,23 @@ class TestCalculatorTool:
     async def test_power(self, calculator: CalculatorTool) -> None:
         assert await calculator.execute(expression="2**10") == "1024"
 
+    async def test_pow_function(self, calculator: CalculatorTool) -> None:
+        assert await calculator.execute(expression="pow(2, 10)") == "1024"
+
+    async def test_pow_function_huge_exponent_blocked(self, calculator: CalculatorTool) -> None:
+        # pow() must honour the same exponent cap as the ** operator.
+        with pytest.raises(ToolExecutionError, match="exponent"):
+            await calculator.execute(expression="pow(9, 9999999)")
+
+    async def test_huge_result_is_a_soft_error(self, calculator: CalculatorTool) -> None:
+        # 9**5000 has ~4700 digits, past Python's int->str display limit.
+        with pytest.raises(ToolExecutionError, match="too large"):
+            await calculator.execute(expression="9**5000")
+
+    async def test_string_formatting_blocked(self, calculator: CalculatorTool) -> None:
+        with pytest.raises(ToolExecutionError, match="string formatting"):
+            await calculator.execute(expression="f'{1+1}'")
+
     async def test_unary_minus(self, calculator: CalculatorTool) -> None:
         assert await calculator.execute(expression="-(3+4)") == "-7"
 
@@ -179,6 +196,10 @@ class TestUuidTool:
     async def test_non_integer_count(self, uuids: UuidTool) -> None:
         with pytest.raises(ToolExecutionError, match="must be an integer"):
             await uuids.execute(count="many")
+
+    async def test_fractional_count_rejected(self, uuids: UuidTool) -> None:
+        with pytest.raises(ToolExecutionError, match="must be an integer"):
+            await uuids.execute(count=2.5)
 
 
 def test_builtin_registration_helper_is_idempotent_per_registry() -> None:
