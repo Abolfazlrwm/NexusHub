@@ -2,8 +2,10 @@
 
 Engines are cached per URL so repeated dependency calls reuse one pool.
 SQLite gets thread-friendly connect args because TestClient and uvicorn
-touch the database from different threads; everything else is passed to
-SQLAlchemy untouched, so a Postgres URL works by only changing settings.
+touch the database from different threads, plus WAL and a generous busy
+timeout so a long-running agent execution never locks out concurrent
+requests. Everything else is passed to SQLAlchemy untouched, so a Postgres
+URL works by only changing settings.
 """
 
 from __future__ import annotations
@@ -11,23 +13,36 @@ from __future__ import annotations
 from functools import cache
 from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from .models import load_models  # noqa: F401  (imported so metadata is populated)
+from . import models  # noqa: F401  (imported so SQLModel.metadata is populated)
 from .settings import Settings
+
+
+def _sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
+    """Enforce FKs and WAL mode on every new file-backed SQLite connection."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.close()
 
 
 @cache
 def get_engine(database_url: str) -> Engine:
     """Build (once) and return the engine for a database URL."""
     kwargs: dict[str, Any] = {}
-    if database_url.startswith("sqlite"):
-        kwargs["connect_args"] = {"check_same_thread": False}
+    is_sqlite = database_url.startswith("sqlite")
+    if is_sqlite:
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
         if database_url.endswith(":memory:"):
             kwargs["poolclass"] = StaticPool
-    return create_engine(database_url, **kwargs)
+    engine = create_engine(database_url, **kwargs)
+    if is_sqlite and "poolclass" not in kwargs:
+        event.listens_for(engine, "connect")(_sqlite_pragmas)
+    return engine
 
 
 def engine_from_settings(settings: Settings) -> Engine:

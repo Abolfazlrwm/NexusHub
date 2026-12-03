@@ -55,5 +55,39 @@ def test_stream_persists_session_messages(fake_provider_client, headers, agent):
 
     messages = fake_provider_client.get(
         f"/v1/sessions/{chat_session['id']}/messages", headers=headers
-    ).json()
+    ).json()["items"]
     assert [message["role"] for message in messages] == ["user", "assistant"]
+
+
+def test_stream_into_existing_session_replays_history(fake_provider_client, headers, agent):
+    """The regression: streamed runs used to run without the stored history
+    and persist nothing back. Both exchanges must survive."""
+    chat_session = fake_provider_client.post(
+        f"/v1/agents/{agent['id']}/sessions", json={}, headers=headers
+    ).json()
+    with fake_provider_client.stream(
+        "POST",
+        f"/v1/agents/{agent['id']}/runs/stream",
+        json={"input": "first", "session_id": chat_session["id"]},
+        headers=headers,
+    ) as response:
+        "".join(response.iter_text())
+    with fake_provider_client.stream(
+        "POST",
+        f"/v1/agents/{agent['id']}/runs/stream",
+        json={"input": "second", "session_id": chat_session["id"]},
+        headers=headers,
+    ) as response:
+        "".join(response.iter_text())
+
+    body = fake_provider_client.get(
+        f"/v1/sessions/{chat_session['id']}/messages", headers=headers
+    ).json()
+    messages = body["items"]
+    assert body["total"] == 4
+    assert [message["role"] for message in messages] == [
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+    ]
