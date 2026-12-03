@@ -43,14 +43,16 @@ section is updated to reflect what was actually built.
 ### 1. Streaming chat run
 
 ```text
-Dashboard ──POST /agents/{id}/chat──► Gateway ──► nexusagent Agent
-       ◄────────────SSE events──────────────┘
-events: run_started · text_delta · tool_call_started ·
-        tool_call_finished · run_finished
+Dashboard ──POST /v1/agents/{id}/runs/stream──► Gateway ──► nexusagent Agent
+       ◄────────────SSE events─────────────────────┘
+events: run_started · iteration_started · text_delta ·
+        tool_call_started · tool_call_finished · run_finished
 ```
 
-Each run is persisted with its full trace: per-step model calls (usage,
-latency, finish reason) and tool calls (arguments, output, errors).
+Each run is persisted with its outcome and trace: the synchronous endpoint
+records the full per-step trace (model calls with usage, latency, finish
+reason; tool calls with arguments, output, errors), while streamed runs
+record tool steps and usage today.
 
 ### 2. Document ingestion (RAG)
 
@@ -74,13 +76,18 @@ YAML dataset (cases: input + expected)
 
 ## Storage model (sketch)
 
-- `agents` — name, model, system prompt, temperature, tool config, version
-- `runs` — agent id, input, output, finish reason, usage totals, full trace
-  JSON, latency, status
-- `documents` / `chunks` — source file metadata; chunks with embedding vectors
-- `eval_datasets` / `eval_runs` / `eval_case_results` — dataset YAML, run
-  parameters, per-case scores and aggregates
-- `api_keys` — hashed keys, scopes, last-seen timestamps
+The gateway milestone already stores most of this on SQLite/Postgres:
+
+- `agents` — name, model, provider, system prompt, temperature, provider
+  config (secrets masked on read)
+- `sessions` / `messages` — conversation threads and the stored transcript
+- `runs` — agent id, input, output, finish reason, usage totals, trace
+  JSON, status, timings
+- `api_keys` — hashed keys, prefixes, revocation, last-seen timestamps
+- `documents` / `chunks` (planned) — source file metadata; chunks with
+  embedding vectors
+- `eval_datasets` / `eval_runs` / `eval_case_results` (planned) — dataset
+  YAML, run parameters, per-case scores and aggregates
 
 ## Key decisions
 
@@ -120,8 +127,10 @@ The shipped gateway keeps the HTTP layer deliberately thin over the runtime:
 - **SSE passthrough.** The stream endpoint forwards the engine's event
   protocol verbatim (`run_started`, `iteration_started`, `text_delta`,
   `tool_call_started/finished`, `run_finished`) and adds `run_failed` for
-  upstream errors. Streamed runs record tool steps and iteration counts;
-  full model-call traces come from the synchronous endpoint today.
+  upstream errors. It seeds the same stored history the synchronous path
+  replays, so both paths persist the exchange into the session. Streamed
+  runs record tool steps and usage; full model-call traces come from the
+  synchronous endpoint today.
 - **One error envelope.** Every error answers
   `{"error": {"code", "message"}}`. Engine failures map to `502 upstream_error`
   (the provider is the problem, not the caller); configuration mistakes map
@@ -135,6 +144,8 @@ The shipped gateway keeps the HTTP layer deliberately thin over the runtime:
 
 - API keys are stored hashed; the plaintext key is shown exactly once at
   creation.
-- Provider credentials live in environment variables, never in the database.
+- Provider credentials come from environment variables by default; storing
+  an `api_key` in an agent's `provider_config` is supported and masked
+  (4-char tail) in every read response.
 - The gateway is the only component exposed to end users; the worker and
   database are internal to the compose network.

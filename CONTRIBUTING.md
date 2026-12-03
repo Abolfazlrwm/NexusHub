@@ -15,15 +15,19 @@ checklist.
 ```bash
 git clone https://github.com/Abolfazlrwm/NexusHub.git
 cd NexusHub
-pip install -e "packages/nexusagent[dev]"
+pip install -e "packages/nexusagent[dev]"        # engine only
+# or, to also work on the API gateway:
+pip install -e "packages/nexusagent[dev]" -e "apps/api[dev]"
 ```
+
+Optional but nice: `pip install pre-commit && pre-commit install` runs ruff
+and the whitespace hooks on every commit.
 
 Run all checks locally before opening a PR:
 
 ```bash
-make check       # ruff + mypy + pytest
-# or individually
-make lint typecheck test
+make check        # engine: ruff + mypy + pytest
+make check-all    # everything: engine + gateway
 ```
 
 ## Branch naming
@@ -52,8 +56,9 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 
 - Target `main`; feature branches are merged with `--no-ff`
 - Add or adjust tests for every behaviour change
-- All CI checks (ruff, mypy, pytest) must pass
-- Update docs / README when behaviour or public APIs change
+- All CI checks (ruff, mypy, pytest on both packages) must pass
+- Update docs / README when behaviour or public APIs change; add a
+  CHANGELOG entry under `Unreleased` for user-visible changes
 
 ## Code style
 
