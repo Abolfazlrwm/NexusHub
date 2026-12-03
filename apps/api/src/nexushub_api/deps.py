@@ -59,12 +59,17 @@ def get_provider_factory() -> ProviderFactory:
 ProviderFactoryDep = Annotated[ProviderFactory, Depends(get_provider_factory)]
 
 
-def page_params(limit: int = 20, offset: int = 0) -> tuple[int, int]:
+def page_params(
+    settings: SettingsDep,
+    limit: int | None = None,
+    offset: int = 0,
+) -> tuple[int, int]:
     """Common ``limit``/``offset`` query parameters, bounded.
 
-    Used as a dependency so the two query parameters are declared once.
+    ``limit`` defaults to the deployment's ``default_page_size`` setting so
+    operators can size pages without code changes.
     """
-    return clamp_pagination(limit, offset)
+    return clamp_pagination(settings.default_page_size if limit is None else limit, offset)
 
 
 PageParams = Annotated[tuple[int, int], Depends(page_params)]

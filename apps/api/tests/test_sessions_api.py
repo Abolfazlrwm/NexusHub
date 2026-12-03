@@ -28,7 +28,40 @@ def test_session_messages_start_empty(client, headers, agent):
     ).json()
     response = client.get(f"/v1/sessions/{chat_session['id']}/messages", headers=headers)
     assert response.status_code == 200
-    assert response.json() == []
+    body = response.json()
+    assert body["items"] == []
+    assert body["total"] == 0
+
+
+def test_session_messages_are_paginated(fake_provider_client, headers, agent):
+    chat_session = fake_provider_client.post(
+        f"/v1/agents/{agent['id']}/sessions", json={}, headers=headers
+    ).json()
+    fake_provider_client.post(
+        f"/v1/agents/{agent['id']}/runs",
+        json={"input": "one", "session_id": chat_session["id"]},
+        headers=headers,
+    )
+    fake_provider_client.post(
+        f"/v1/agents/{agent['id']}/runs",
+        json={"input": "two", "session_id": chat_session["id"]},
+        headers=headers,
+    )
+
+    full = fake_provider_client.get(
+        f"/v1/sessions/{chat_session['id']}/messages", headers=headers
+    ).json()
+    assert full["total"] == 4
+
+    page = fake_provider_client.get(
+        f"/v1/sessions/{chat_session['id']}/messages",
+        params={"limit": 2, "offset": 2},
+        headers=headers,
+    ).json()
+    assert page["total"] == 4
+    assert [item["id"] for item in page["items"]] == [
+        item["id"] for item in full["items"][2:]
+    ]
 
 
 def test_delete_session(client, headers, agent):

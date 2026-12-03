@@ -7,6 +7,7 @@ database only needs to reproduce configuration and record what happened.
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -21,18 +22,13 @@ def utcnow() -> datetime:
 
 
 def new_id() -> str:
-    """A hex UUID for primary keys (URL-safe and sortable enough)."""
-    return uuid.uuid4().hex
+    """32-char hex id: 12 chars of millisecond timestamp, then random hex.
 
-
-def load_models() -> None:
-    """Import every table module so SQLModel.metadata is fully populated.
-
-    Kept as a function so ``db.init_db`` can guarantee all tables exist no
-    matter which module the process happened to import first.
+    The timestamp prefix keeps lexicographic order aligned with creation
+    order, which makes ``order_by(created_at, id)`` a stable total order —
+    a bare uuid4 tie-break is random and can reorder same-timestamp rows.
     """
-
-    from . import models  # noqa: F401  circular-import safe at call time
+    return f"{int(time.time() * 1000):012x}" + uuid.uuid4().hex[:20]
 
 
 class Agent(SQLModel, table=True):
@@ -93,6 +89,9 @@ class Message(SQLModel, table=True):
     content: str | None = None
     tool_calls: list[dict[str, Any]] | None = Field(default=None, sa_column=Column(JSON))
     tool_call_id: str | None = Field(default=None, index=True)
+    # Tool-name field of the OpenAI wire format; replayed so provider
+    # payloads keep the tool name on tool-result messages.
+    name: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
 
