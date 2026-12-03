@@ -46,7 +46,8 @@ representing the community in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behaviour may be
-reported to the repository maintainer via GitHub. All complaints will be
+reported privately to @Abolfazlrwm via GitHub (a direct message or a
+private security report). All complaints will be
 reviewed and investigated promptly and fairly. All community leaders are
 obligated to respect the privacy and security of the reporter of any incident.
 
