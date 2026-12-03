@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.2.0] - 2026-12-03
+
+The API gateway milestone, plus a round of hardening across both packages.
+
 ### Added
 
 - `nexushub-api` gateway: FastAPI app factory with typed `NEXUS_`-prefixed
@@ -21,14 +27,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tools, session history replay and transcript persistence
 - SSE streaming endpoint forwarding the engine event protocol verbatim
   (`run_started` ... `run_finished`, plus `run_failed` on upstream errors)
-- Per-run observability: status, usage, finish reason and trace JSON; the
-  synchronous endpoint stores the engine's full step trace
-- `api-ci` workflow (ruff, mypy, pytest on Python 3.10-3.13), Makefile
-  tasks, curl walkthrough example and gateway README/architecture docs
-- 38 gateway tests (135 test functions in the monorepo: 97 engine + 38 gateway)
+- Per-run observability: status, usage, finish reason and trace JSON
+- Tag-driven release workflow building wheels for both packages
+  (`release.yml`), pre-commit hooks, CODEOWNERS and a `.env.example`
 
+### Fixed
 
-## [0.1.0] - 2026-11-03
+- engine: `pow()` and `**` now share the exponent cap, and oversized
+  results surface as a soft "too large" error instead of leaking Python
+  internals to the model
+- engine: sliding-window memory trims whole turns — an assistant message
+  requesting tool calls is never separated from its tool results
+- engine: streamed usage is parsed from any chunk (and no longer reset by
+  usage-less heartbeats); `stream_options` respects caller overrides;
+  mid-stream disconnects map to `ProviderError`; providers can be closed
+  via `aclose()`
+- engine: malformed tool-call arguments are repaired before replay,
+  content-less assistant messages serialize validly, `Usage` works with
+  `sum()`, empty run input is rejected up front
+- gateway: streamed runs replay session history and persist the exchange
+  (previously every streamed run into an existing session lost its messages)
+- gateway: run rows are committed before execution and SQLite runs on WAL
+  with a busy timeout, so a long provider call no longer locks the database
+- gateway: 422 validation errors and unexpected exceptions use the standard
+  error envelope (`NEXUS_DEBUG` controls 500 detail); deletes cascade;
+  name races answer 409; secret masking covers nested `provider_config`
+  keys; message ids are time-prefixed so replay order is stable
+
+## [0.1.0] - 2026-11-02
 
 ### Added
 
@@ -57,3 +83,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Eval engine: YAML datasets, parallel runs, scoring, comparison reports
 - Next.js dashboard: agent builder, chat playground, trace viewer, eval reports
 - One-command self-hosting via docker compose
+
+[0.2.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.2.0
+[0.1.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.1.0

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.21"]
+requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "A lightweight, provider-agnostic AI agent runtime: tool calling, memory, streaming and first-class tracing."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Abolfazlrwm" }]
 keywords = ["ai", "agents", "llm", "tool-calling", "openai", "runtime"]
 classifiers = [

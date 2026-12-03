@@ -1,6 +1,6 @@
 """nexusagent — a lightweight, provider-agnostic AI agent runtime.
 
-Tool calling, conversation memory, streaming and first-class tracing for
+Tool calling, conversation memory, streaming and built-in tracing for
 agents built on any OpenAI-compatible endpoint.
 
 Quick start::
@@ -17,6 +17,15 @@ Quick start::
 from __future__ import annotations
 
 from .agents import Agent, AgentEvent, AgentRunResult
+from .agents.events import (
+    IterationStartedEvent,
+    RunFinishedEvent,
+    RunStartedEvent,
+    TextDeltaEvent,
+    ToolCallFinishedEvent,
+    ToolCallStartedEvent,
+)
+from .agents.trace import ModelCallStep, RunTrace, ToolCallStep
 from .config import AgentConfig
 from .exceptions import (
     ConfigurationError,
@@ -49,7 +58,7 @@ from .tools import (
 )
 from .types import FinishReason, Message, Role, ToolCall, Usage
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "DEFAULT_BASE_URL",
@@ -65,7 +74,9 @@ __all__ = [
     "CurrentDateTimeTool",
     "FinishReason",
     "InMemoryMemory",
+    "IterationStartedEvent",
     "Message",
+    "ModelCallStep",
     "NexusAgentError",
     "OpenAICompatProvider",
     "ProviderAuthError",
@@ -75,9 +86,16 @@ __all__ = [
     "ProviderRegistry",
     "ProviderTimeoutError",
     "Role",
+    "RunFinishedEvent",
+    "RunStartedEvent",
+    "RunTrace",
+    "TextDeltaEvent",
     "Tool",
     "ToolArgumentError",
     "ToolCall",
+    "ToolCallFinishedEvent",
+    "ToolCallStartedEvent",
+    "ToolCallStep",
     "ToolError",
     "ToolExecutionError",
     "ToolNotFoundError",
