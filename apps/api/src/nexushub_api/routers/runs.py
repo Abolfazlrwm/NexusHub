@@ -1,13 +1,15 @@
 """Run endpoints: execute agents and stream them over SSE.
 
-Contract: creating a run always succeeds (201) as long as the agent and
-session exist — the *outcome* lives on the run resource. A provider
-outage produces a run with ``status="failed"`` and an ``error`` message,
-not a 5xx, so clients get a durable record of what happened.
+Both endpoints follow the same contract: the request succeeds (201) once
+the agent and session exist, and the *outcome* is recorded on the run
+resource. A provider outage therefore lands as a run with
+``status="failed"`` and an ``error`` message rather than a 5xx — clients
+can always poll for a durable answer instead of retrying blind.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 from typing import Any
 
@@ -22,7 +24,7 @@ from ..errors import NotFoundError
 from ..models import Agent, ChatSession, Run
 from ..pagination import Page
 from ..schemas import RunCreate, RunRead
-from ..services import execute_run, persist_new_messages, prepare_agent_run
+from ..services import execute_run, persist_new_messages, prepare_agent_run, seed_memory
 
 router = APIRouter(tags=["runs"], dependencies=[Depends(require_api_key)])
 
@@ -58,6 +60,11 @@ async def create_run(
         session, agent=agent, text_input=data.input, chat_session_id=chat_session_id
     )
     crud.mark_run_running(session, run)
+    # The run row is durable before the engine call starts: a provider that
+    # hangs for minutes must not hold the write lock, and concurrent
+    # requests (last_used_at touches included) must not see a stale state.
+    session.commit()
+    session.refresh(run)
     try:
         result, prior = await execute_run(
             session,
@@ -105,9 +112,13 @@ async def stream_run(
         session, agent=agent, text_input=data.input, chat_session_id=chat_session_id
     )
     crud.mark_run_running(session, run)
+    session.commit()
+    session.refresh(run)
+
     engine_agent, prior = prepare_agent_run(
         session, agent_row=agent, chat_session=chat_session, provider_factory=factory
     )
+    await seed_memory(engine_agent, prior)
 
     async def event_stream() -> Any:
         finished: RunFinishedEvent | None = None
@@ -155,16 +166,43 @@ async def stream_run(
                     usage=finished.usage.model_dump(),
                     # Streamed runs record tool steps and iterations; full
                     # model-call traces come from the sync endpoint today.
-                    trace={"steps": tool_steps, "iterations": iterations, "total_latency_ms": 0.0},
+                    trace={
+                        "steps": tool_steps,
+                        "iterations": iterations,
+                        "total_latency_ms": finished.total_latency_ms,
+                    },
                 )
                 session.commit()
+            else:
+                crud.mark_run_finished(
+                    session, run, error="stream ended without a run_finished event"
+                )
+                session.commit()
+        except GeneratorExit:
+            # The client went away mid-stream; leave a durable record behind.
+            with contextlib.suppress(Exception):
+                crud.mark_run_finished(
+                    session, run, error="client disconnected before completion"
+                )
+                session.commit()
+            raise
         except NexusAgentError as exc:
             crud.mark_run_finished(session, run, error=str(exc))
             session.commit()
             payload = json.dumps({"error": str(exc)})
             yield f"event: run_failed\ndata: {payload}\n\n"
+        except Exception as exc:
+            crud.mark_run_finished(
+                session, run, error=f"internal error: {type(exc).__name__}: {exc}"
+            )
+            session.commit()
+            raise
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/runs", response_model=Page[RunRead])

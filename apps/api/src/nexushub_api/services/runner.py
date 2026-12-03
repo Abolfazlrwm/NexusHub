@@ -42,6 +42,8 @@ def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     Explicit ``provider_config`` wins over environment variables
     (``OPENAI_API_KEY``, ``OPENAI_BASE_URL``) so operators can keep secrets
     out of the database while still configuring agents per deployment.
+    ``timeout`` (seconds) and ``default_headers`` are forwarded to the
+    provider client when present.
     """
     cfg = dict(agent_row.provider_config or {})
     kwargs: dict[str, Any] = {"model": agent_row.model}
@@ -51,6 +53,12 @@ def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     api_key = cfg.get("api_key") or os.getenv("OPENAI_API_KEY")
     if api_key:
         kwargs["api_key"] = api_key
+    timeout = cfg.get("timeout")
+    if timeout:
+        kwargs["timeout"] = float(timeout)
+    headers = cfg.get("default_headers")
+    if headers:
+        kwargs["default_headers"] = {str(k): str(v) for k, v in dict(headers).items()}
     return kwargs
 
 
@@ -78,6 +86,7 @@ def stored_to_engine(stored: list[StoredMessage]) -> list[EngineMessage]:
                 content=row.content,
                 tool_calls=tool_calls,
                 tool_call_id=row.tool_call_id,
+                name=row.name,
             )
         )
     return messages
@@ -124,9 +133,12 @@ def persist_new_messages(
     stored transcript gains everything after it.
     """
     offset = (1 if has_system_prompt else 0) + len(prior)
-    added = full[offset:] if len(full) > offset else []
+    if len(full) <= offset:
+        # Nothing new (or the in-memory history shrank below the replayed
+        # transcript) — persist nothing rather than guess at a slice.
+        return []
     rows: list[StoredMessage] = []
-    for message in added:
+    for message in full[offset:]:
         rows.append(
             crud.add_message(
                 session,
@@ -135,6 +147,7 @@ def persist_new_messages(
                 content=message.content,
                 tool_calls=[call.model_dump() for call in message.tool_calls] or None,
                 tool_call_id=message.tool_call_id,
+                name=message.name,
             )
         )
     return rows
