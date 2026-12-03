@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API reference — NexusHub gateway</title>
+<meta name="description" content="The nexushub-api HTTP surface: agents, sessions, runs, SSE streaming, API keys, pagination and error envelopes.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-nav">
+  <div class="inner">
+    <a class="brand" href="index.html">NexusHub<span class="dot">·</span>docs</a>
+    <nav>
+      <a href="index.html">Overview</a>
+      <a href="quickstart.html">Quickstart</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="api.html" class="active">API</a>
+      <a href="roadmap.html">Roadmap</a>
+    </nav>
+    <a class="gh" href="https://github.com/Abolfazlrwm/NexusHub">GitHub ↗</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h1>API reference</h1>
+  <p class="lead">The HTTP surface of <code>nexushub_api</code> as of
+  <strong>v0.2.0</strong>. The live OpenAPI schema is served by the gateway
+  itself at <code>/docs</code> (Swagger UI) and <code>/openapi.json</code>.</p>
+
+  <h2>Authentication</h2>
+  <p>Every route below <code>/healthz</code> and <code>/version</code>
+  requires <code>Authorization: Bearer &lt;key&gt;</code>. Keys are created
+  via <code>POST /api-keys</code>: while the database holds zero active
+  keys the call is open (the bootstrap), afterwards it needs an existing
+  key. The plaintext key is returned once; storage keeps only a SHA-256
+  hash and an identifying prefix (<code>nx_</code> + 8 characters).</p>
+
+  <h2>Endpoints</h2>
+
+  <h3>System</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/healthz</code></td><td>open</td><td>Liveness probe</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/version</code></td><td>open</td><td>Gateway and runtime versions</td></tr>
+    </table>
+  </div>
+
+  <h3>API keys</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api-keys</code></td><td>open only while zero active keys</td><td>Bootstrap / create a key — plaintext returned once</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/api-keys</code></td><td>key</td><td>List keys (id, name, prefix, timestamps — never the plaintext)</td></tr>
+      <tr><td><span class="method delete">DELETE</span></td><td><code>/api-keys/{key_id}</code></td><td>key</td><td>Deactivate a key</td></tr>
+    </table>
+  </div>
+
+  <h3>Agents</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/agents</code></td><td>key</td><td>Create an agent (system prompt, provider config, tool list)</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/agents</code></td><td>key</td><td>Paginated list</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/agents/{agent_id}</code></td><td>key</td><td>Fetch one agent</td></tr>
+      <tr><td><span class="method patch">PATCH</span></td><td><code>/agents/{agent_id}</code></td><td>key</td><td>Update fields</td></tr>
+      <tr><td><span class="method delete">DELETE</span></td><td><code>/agents/{agent_id}</code></td><td>key</td><td>Delete an agent</td></tr>
+    </table>
+  </div>
+
+  <h3>Runs &amp; streaming</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/agents/{agent_id}/runs</code></td><td>key</td><td>Synchronous run — returns the full record with the per-step trace</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/agents/{agent_id}/runs/stream</code></td><td>key</td><td>Streamed run over <strong>SSE</strong></td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/runs</code></td><td>key</td><td>Paginated run history</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/runs/{run_id}</code></td><td>key</td><td>One run: status, usage, trace / tool steps</td></tr>
+    </table>
+  </div>
+
+  <h3>Sessions &amp; messages</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/agents/{agent_id}/sessions</code></td><td>key</td><td>Open a conversation session on an agent</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/agents/{agent_id}/sessions</code></td><td>key</td><td>List the agent's sessions</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/sessions/{session_id}</code></td><td>key</td><td>Fetch one session</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/sessions/{session_id}/messages</code></td><td>key</td><td>Paginated message history</td></tr>
+      <tr><td><span class="method delete">DELETE</span></td><td><code>/sessions/{session_id}</code></td><td>key</td><td>Delete a session and its messages</td></tr>
+    </table>
+  </div>
+
+  <h2>SSE event stream</h2>
+  <p><code>POST /agents/{agent_id}/runs/stream</code> answers
+  <code>text/event-stream</code> and forwards the runtime's typed events.
+  Each frame is <code>event: &lt;type&gt;</code> plus one JSON
+  <code>data:</code> line:</p>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th>Event</th><th>Meaning</th></tr>
+      <tr><td><code>run_started</code></td><td>The run record exists; the loop is about to start</td></tr>
+      <tr><td><code>iteration_started</code></td><td>One model-call iteration begins</td></tr>
+      <tr><td><code>text_delta</code></td><td>A chunk of assistant text</td></tr>
+      <tr><td><code>tool_call_started</code></td><td>The model asked for a tool; execution begins</td></tr>
+      <tr><td><code>tool_call_finished</code></td><td>Tool result is in, fed back to the model</td></tr>
+      <tr><td><code>run_finished</code></td><td>Terminal — final output, usage, tool steps</td></tr>
+      <tr><td><code>run_failed</code></td><td>Terminal — the run errored mid-stream</td></tr>
+    </table>
+  </div>
+
+  <h2>Pagination &amp; errors</h2>
+  <p>List endpoints take <code>?limit=</code> and <code>?offset=</code>.
+  <code>limit</code> defaults to <code>NEXUS_DEFAULT_PAGE_SIZE</code> (20)
+  and is capped at 100; <code>offset</code> floors at 0. Every page is a
+  <code>Page</code> envelope: <code>items</code>, <code>total</code>,
+  <code>limit</code>, <code>offset</code>.</p>
+
+  <p>Errors share one envelope so clients need to read a single field:</p>
+
+  <pre><code>{ "error": { "code": "not_found", "message": "..." } }</code></pre>
+
+  <p><code>error.code</code> is a stable machine-readable identifier
+  (<code>not_found</code>, <code>invalid_request</code>, …);
+  <code>error.message</code> is for humans. Validation errors are funnelled
+  through the same shape, and <code>NEXUS_DEBUG=true</code> additionally
+  includes exception text in 500 responses.</p>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    © 2026 Abolfazl Ranjbaran · MIT —
+    <a href="https://github.com/Abolfazlrwm/NexusHub">source</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/apps/api/README.md">gateway README</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/SECURITY.md">security</a>
+  </div>
+</footer>
+
+</body>
+</html>

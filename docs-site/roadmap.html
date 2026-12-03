@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap — NexusHub</title>
+<meta name="description" content="What is shipped on NexusHub main today and what the next milestones are: RAG, job queue, eval engine, dashboard, docker-compose.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-nav">
+  <div class="inner">
+    <a class="brand" href="index.html">NexusHub<span class="dot">·</span>docs</a>
+    <nav>
+      <a href="index.html">Overview</a>
+      <a href="quickstart.html">Quickstart</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="api.html">API</a>
+      <a href="roadmap.html" class="active">Roadmap</a>
+    </nav>
+    <a class="gh" href="https://github.com/Abolfazlrwm/NexusHub">GitHub ↗</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h1>Status &amp; roadmap</h1>
+  <p class="lead">NexusHub is under active development. Work lands on
+  feature branches and is merged into <code>main</code> milestone by
+  milestone — so this page stays honest: nothing is listed as done until it
+  is merged and CI-green on <code>main</code>.</p>
+
+  <h2>Shipped</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Milestone</th><th>What you get</th><th>Since</th></tr>
+      <tr>
+        <td>nexusagent runtime</td>
+        <td>Types, tool calling, memory, streaming, tracing — the standalone engine package</td>
+        <td><code>v0.1.0</code></td>
+      </tr>
+      <tr>
+        <td>Built-in tools</td>
+        <td>Calculator (with a capped <code>pow()</code>), datetime, uuid</td>
+        <td><code>v0.1.0</code></td>
+      </tr>
+      <tr>
+        <td>FastAPI gateway</td>
+        <td>Agent CRUD, sessions, chat with SSE streaming, API-key auth with bootstrap</td>
+        <td><code>v0.2.0</code></td>
+      </tr>
+      <tr>
+        <td>Runs &amp; traces</td>
+        <td>Full run history; sync runs store the per-step model/tool trace, streamed runs record tool steps and usage</td>
+        <td><code>v0.2.0</code></td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Next milestones, in order</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Milestone</th><th>Scope</th><th>Status</th></tr>
+      <tr>
+        <td>RAG pipeline</td>
+        <td>Document ingestion, chunking, embeddings, pgvector retrieval</td>
+        <td><span class="pill roadmap">roadmap</span></td>
+      </tr>
+      <tr>
+        <td>Job queue</td>
+        <td>Redis + arq workers so long runs stop blocking the request</td>
+        <td><span class="pill roadmap">roadmap</span></td>
+      </tr>
+      <tr>
+        <td>Eval engine</td>
+        <td>YAML datasets, parallel runs, LLM-as-judge scoring, version comparison reports</td>
+        <td><span class="pill roadmap">roadmap</span></td>
+      </tr>
+      <tr>
+        <td>Next.js dashboard</td>
+        <td>Agent builder, playground, trace viewer, eval reports</td>
+        <td><span class="pill roadmap">roadmap</span></td>
+      </tr>
+      <tr>
+        <td>One-command self-hosting</td>
+        <td>docker compose for gateway + Postgres + pgvector</td>
+        <td><span class="pill roadmap">roadmap</span></td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Releases</h2>
+  <p>Every milestone ends in a tagged release with wheels and SHA-256
+  checksums for both packages:</p>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th>Tag</th><th>Packages</th><th>Highlights</th></tr>
+      <tr>
+        <td><a href="https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.1.0">v0.1.0</a></td>
+        <td><code>nexusagent 0.1.0</code></td>
+        <td>Agent runtime core: loop, memory, streaming, tracing, three built-in tools</td>
+      </tr>
+      <tr>
+        <td><a href="https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.2.0">v0.2.0</a></td>
+        <td><code>nexusagent 0.1.1</code> · <code>nexushub_api 0.2.0</code></td>
+        <td>The gateway milestone: agent/session/run/api-key CRUD, bearer auth with the first-key bootstrap rule, SSE streaming, per-run observability; runtime hardening (capped <code>pow()</code>, whole-turn memory trimming, typed mid-stream errors)</td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Following along</h2>
+  <p>Progress is visible in the repo itself: CI badge on
+  <code>main</code>, the <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/CHANGELOG.md">CHANGELOG.md</a>
+  for every release note, and milestone discussions in the
+  <a href="https://github.com/Abolfazlrwm/NexusHub/issues">issue tracker</a>.
+  Contributions are welcome — the
+  <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/CONTRIBUTING.md">contributing guide</a>
+  documents branch naming, commit conventions and the dev setup.</p>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    © 2026 Abolfazl Ranjbaran · MIT —
+    <a href="https://github.com/Abolfazlrwm/NexusHub">source</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/CHANGELOG.md">changelog</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/SECURITY.md">security</a>
+  </div>
+</footer>
+
+</body>
+</html>
