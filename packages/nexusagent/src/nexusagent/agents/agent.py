@@ -27,7 +27,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from ..config import AgentConfig
-from ..exceptions import ProviderError
+from ..exceptions import ConfigurationError, ProviderError
 from ..memory import BaseMemory, InMemoryMemory
 from ..providers.base import ChatProvider, ChatResult
 from ..tools import ToolRegistry
@@ -76,11 +76,16 @@ class Agent:
     # -- public API ------------------------------------------------------------
 
     async def run(self, input: str | list[Message]) -> AgentRunResult:
-        """Run the agent to completion and return the full result."""
-        results: dict[str, AgentRunResult] = {}
-        async for _event in self._execute(input, results):
-            pass  # events are consumed by run_stream instead
-        return results["result"]
+        """Run the agent to completion and return the full result.
+
+        Internally this drives the same loop as :meth:`run_stream` and
+        throws the events away; the loop appends the final result to
+        ``result_out`` as its last step.
+        """
+        result_out: list[AgentRunResult] = []
+        async for _event in self._execute(input, result_out):
+            pass
+        return result_out[0]
 
     def run_stream(self, input: str | list[Message]) -> AsyncIterator[AgentEvent]:
         """Run the agent, yielding every event as it happens."""
@@ -91,9 +96,11 @@ class Agent:
     async def _execute(
         self,
         input: str | list[Message],
-        result_out: dict[str, AgentRunResult] | None,
+        result_out: list[AgentRunResult] | None,
     ) -> AsyncIterator[AgentEvent]:
         config = self.config
+        if isinstance(input, str) and not input.strip():
+            raise ConfigurationError("run input must not be empty")
         run_id = uuid.uuid4().hex
         started = time.perf_counter()
         total_usage = Usage()
@@ -113,8 +120,9 @@ class Agent:
 
             step_started = time.perf_counter()
             chat: ChatResult | None = None
+            history = await self.memory.messages()
             async for event in self.provider.stream(
-                await self.memory.messages(),
+                history,
                 tools=self.tools.openai_schemas() or None,
                 **self._model_overrides(),
             ):
@@ -130,7 +138,7 @@ class Agent:
             trace.steps.append(
                 ModelCallStep(
                     model=chat.model or self.provider.model,
-                    prompt_messages=len(await self.memory.messages()),
+                    prompt_messages=len(history),
                     completion=chat.content or "",
                     tool_call_count=len(chat.tool_calls),
                     usage=chat.usage,
@@ -174,9 +182,12 @@ class Agent:
 
             if iteration == config.max_iterations:
                 # Budget exhausted: history stays consistent (every requested
-                # tool call has an answer), but the model never got to speak.
+                # tool call has an answer), but the model never got to give a
+                # final answer. Whatever it streamed this far stays in
+                # ``output`` — dropping it would contradict the deltas we
+                # already emitted.
                 finish_reason = FinishReason.MAX_ITERATIONS
-                output = ""
+                output = chat.content or ""
                 break
 
         total_latency_ms = round((time.perf_counter() - started) * 1000, 2)
@@ -194,7 +205,7 @@ class Agent:
             messages=await self.memory.messages(),
         )
         if result_out is not None:
-            result_out["result"] = result
+            result_out.append(result)
 
         yield RunFinishedEvent(
             run_id=run_id,

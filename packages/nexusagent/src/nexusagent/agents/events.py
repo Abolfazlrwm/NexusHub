@@ -3,7 +3,7 @@
 Every observable moment of a run is an event: the run starting, iteration
 boundaries, text fragments as they stream in, tool calls starting and
 finishing, and the run finishing. Events are pydantic models so consumers
-(the platform's SSE endpoint, CLI clients) can serialize them straight to
+(a gateway's SSE endpoint, CLI clients) can serialize them straight to
 JSON frames.
 """
 

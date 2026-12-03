@@ -11,7 +11,7 @@ import pytest
 from conftest import FakeProvider, text_result, tool_result
 from nexusagent.agents import Agent
 from nexusagent.config import AgentConfig
-from nexusagent.exceptions import ProviderAuthError
+from nexusagent.exceptions import ConfigurationError, ProviderAuthError
 from nexusagent.memory import InMemoryMemory
 from nexusagent.tools import Tool, ToolRegistry
 from nexusagent.types import FinishReason, Message, Role, ToolCall, Usage
@@ -137,7 +137,7 @@ async def test_parallel_tool_calls(builtin_registry: ToolRegistry) -> None:
 async def test_parallel_execution_is_concurrent() -> None:
     order: list[str] = []
     registry = ToolRegistry()
-    registry.register_many(SlowOneTool(order, delay=0.1), SlowTwoTool(order, delay=0.1))
+    registry.register_many(SlowOneTool(order, delay=0.25), SlowTwoTool(order, delay=0.25))
 
     provider = FakeProvider(
         [
@@ -157,7 +157,8 @@ async def test_parallel_execution_is_concurrent() -> None:
 
     assert result.output == "done"
     assert sorted(order) == ["slow_one", "slow_two"]
-    assert elapsed < 0.18  # sequential would be ~0.2s
+    # sequential would be ~0.5s; concurrency finishes in about one delay
+    assert elapsed < 0.45
 
 
 async def test_sequential_execution_preserves_order() -> None:
@@ -254,6 +255,35 @@ async def test_max_iterations_guard(builtin_registry: ToolRegistry) -> None:
     assert len(tool_messages) == 3
     # exactly three model calls were consumed from the script
     assert len(provider.script) == 2
+
+
+async def test_max_iterations_keeps_text_already_streamed(builtin_registry: ToolRegistry) -> None:
+    script = [
+        tool_result(
+            [ToolCall(id="c1", name="calculator", arguments={"expression": "1+1"})],
+            content="thinking about it",
+        )
+        for _ in range(3)
+    ]
+    provider = FakeProvider(script)
+    agent = Agent(
+        provider=provider,
+        tools=builtin_registry,
+        config=AgentConfig(max_iterations=3),
+    )
+    result = await agent.run("loop forever")
+
+    assert result.finish_reason is FinishReason.MAX_ITERATIONS
+    # the deltas were already emitted, so the result must match them
+    assert result.output == "thinking about it"
+
+
+async def test_empty_input_rejected_before_any_model_call() -> None:
+    provider = FakeProvider([])
+    agent = Agent(provider=provider)
+    with pytest.raises(ConfigurationError):
+        await agent.run("   ")
+    assert provider.prompts == []
 
 
 async def test_usage_accumulates_over_iterations(builtin_registry: ToolRegistry) -> None:

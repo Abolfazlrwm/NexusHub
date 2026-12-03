@@ -33,6 +33,8 @@ class UuidTool(Tool):
 
     async def execute(self, **kwargs: Any) -> str:
         raw_count = kwargs.get("count", 1)
+        if isinstance(raw_count, float) and not raw_count.is_integer():
+            raise ToolExecutionError("'count' must be an integer", tool=self.name)
         try:
             count = int(raw_count)
         except (TypeError, ValueError) as exc:
