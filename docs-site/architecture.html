@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture — NexusHub</title>
+<meta name="description" content="How NexusHub fits together: the nexusagent runtime, the FastAPI gateway, storage and the milestone roadmap.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-nav">
+  <div class="inner">
+    <a class="brand" href="index.html">NexusHub<span class="dot">·</span>docs</a>
+    <nav>
+      <a href="index.html">Overview</a>
+      <a href="quickstart.html">Quickstart</a>
+      <a href="architecture.html" class="active">Architecture</a>
+      <a href="api.html">API</a>
+      <a href="roadmap.html">Roadmap</a>
+    </nav>
+    <a class="gh" href="https://github.com/Abolfazlrwm/NexusHub">GitHub ↗</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h1>Architecture</h1>
+  <p class="lead">NexusHub is a monorepo with one rule: the engine is a
+  standalone, publishable package that the platform consumes. The runtime
+  works on its own; the gateway turns it into a product.</p>
+
+  <h2>The shape of the system</h2>
+  <p>Solid borders mark components that exist on <code>main</code>; dashed
+  borders are the target platform and do not exist yet.</p>
+
+  <div class="table-wrap" style="overflow-x:auto;">
+  <svg viewBox="0 0 880 640" width="100%" style="max-width:880px; height:auto; font-family:system-ui, sans-serif;" role="img" aria-label="NexusHub architecture diagram">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#8fa0b8"/>
+      </marker>
+    </defs>
+
+    <!-- Clients -->
+    <rect x="60" y="20" width="360" height="66" rx="10" fill="#0d1626" stroke="#f4bf75" stroke-dasharray="6 5" stroke-width="1.6"/>
+    <text x="240" y="47" text-anchor="middle" fill="#f4bf75" font-size="15" font-weight="600">Dashboard (Next.js)</text>
+    <text x="240" y="70" text-anchor="middle" fill="#8fa0b8" font-size="12">builder · playground · trace viewer — roadmap</text>
+
+    <rect x="460" y="20" width="360" height="66" rx="10" fill="#0d1626" stroke="#1f2c47" stroke-width="1.6"/>
+    <text x="640" y="47" text-anchor="middle" fill="#dbe4f3" font-size="15" font-weight="600">Your client / curl / SDK</text>
+    <text x="640" y="70" text-anchor="middle" fill="#8fa0b8" font-size="12">REST · SSE — today</text>
+
+    <!-- Gateway -->
+    <line x1="240" y1="86" x2="240" y2="140" stroke="#8fa0b8" stroke-width="1.4" marker-end="url(#arrow)" stroke-dasharray="5 4"/>
+    <line x1="640" y1="86" x2="640" y2="140" stroke="#8fa0b8" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+    <rect x="60" y="142" width="760" height="72" rx="10" fill="#101a30" stroke="#2dd4bf" stroke-width="1.8"/>
+    <text x="440" y="172" text-anchor="middle" fill="#2dd4bf" font-size="16" font-weight="700">API Gateway — nexushub-api (FastAPI)</text>
+    <text x="440" y="196" text-anchor="middle" fill="#8fa0b8" font-size="12">API-key auth · agent CRUD · sessions · sync &amp; streamed runs · pagination · OpenAPI docs</text>
+
+    <!-- Runtime -->
+    <line x1="330" y1="214" x2="330" y2="268" stroke="#8fa0b8" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <rect x="60" y="270" width="540" height="86" rx="10" fill="#101a30" stroke="#6ea8fe" stroke-width="1.8"/>
+    <text x="330" y="300" text-anchor="middle" fill="#6ea8fe" font-size="16" font-weight="700">Agent Runtime — nexusagent</text>
+    <text x="330" y="324" text-anchor="middle" fill="#8fa0b8" font-size="12">bounded tool-calling loop · sliding-window memory</text>
+    <text x="330" y="344" text-anchor="middle" fill="#8fa0b8" font-size="12">streaming with usage · structured per-step trace · typed errors</text>
+
+    <!-- Providers -->
+    <line x1="330" y1="356" x2="330" y2="410" stroke="#8fa0b8" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <rect x="60" y="412" width="540" height="60" rx="10" fill="#0d1626" stroke="#1f2c47" stroke-width="1.6"/>
+    <text x="330" y="438" text-anchor="middle" fill="#dbe4f3" font-size="14" font-weight="600">OpenAI-compatible providers</text>
+    <text x="330" y="458" text-anchor="middle" fill="#8fa0b8" font-size="12">OpenAI · OpenRouter · vLLM · LM Studio · Ollama</text>
+
+    <!-- Queue + RAG (roadmap) -->
+    <rect x="620" y="270" width="200" height="60" rx="10" fill="#0d1626" stroke="#f4bf75" stroke-dasharray="6 5" stroke-width="1.6"/>
+    <text x="720" y="296" text-anchor="middle" fill="#f4bf75" font-size="13" font-weight="600">Job queue</text>
+    <text x="720" y="314" text-anchor="middle" fill="#8fa0b8" font-size="11">Redis + arq — roadmap</text>
+
+    <rect x="620" y="342" width="200" height="60" rx="10" fill="#0d1626" stroke="#f4bf75" stroke-dasharray="6 5" stroke-width="1.6"/>
+    <text x="720" y="368" text-anchor="middle" fill="#f4bf75" font-size="13" font-weight="600">RAG pipeline</text>
+    <text x="720" y="386" text-anchor="middle" fill="#8fa0b8" font-size="11">chunk → embed → pgvector — roadmap</text>
+
+    <rect x="620" y="414" width="200" height="58" rx="10" fill="#0d1626" stroke="#f4bf75" stroke-dasharray="6 5" stroke-width="1.6"/>
+    <text x="720" y="440" text-anchor="middle" fill="#f4bf75" font-size="13" font-weight="600">Eval engine</text>
+    <text x="720" y="458" text-anchor="middle" fill="#8fa0b8" font-size="11">YAML datasets · LLM-judge — roadmap</text>
+
+    <!-- Storage -->
+    <path d="M 250 472 L 250 518" stroke="#8fa0b8" stroke-width="0"/>
+
+    <rect x="60" y="520" width="760" height="84" rx="10" fill="#0a111f" stroke="#1f2c47" stroke-width="1.6"/>
+    <text x="440" y="550" text-anchor="middle" fill="#dbe4f3" font-size="14" font-weight="600">Storage — SQLAlchemy (SQLite by default · PostgreSQL via NEXUS_DATABASE_URL)</text>
+    <text x="440" y="574" text-anchor="middle" fill="#8fa0b8" font-size="12">agents · sessions · messages · runs · per-step traces · api keys (SHA-256 hashed)</text>
+
+    <!-- gateway -> storage arrow -->
+
+    <!-- clean gateway->storage link: right side -->
+    <path d="M 700 214 L 700 520" stroke="#8fa0b8" stroke-width="1.4" marker-end="url(#arrow)" fill="none"/>
+    <text x="712" y="490" fill="#8fa0b8" font-size="11">reads/writes</text>
+  </svg>
+  </div>
+
+  <p class="meta-note" style="margin-top:-0.5rem;">The
+  <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/assets/architecture.png">target-state
+  diagram</a> in the repository shows the full platform this grows into.</p>
+
+  <h2>Components</h2>
+  <h3><span class="pill shipped">shipped</span> nexusagent — the runtime engine</h3>
+  <p>A dependency-light package: <code>Agent</code> drives a bounded
+  tool-calling loop over an <code>OpenAICompatProvider</code>. Memory is a
+  sliding window over whole conversation turns. Streaming yields typed
+  events — <code>run_started</code>, <code>iteration_started</code>,
+  <code>text_delta</code>, <code>tool_call_started</code>,
+  <code>tool_call_finished</code>, <code>run_finished</code> — and every
+  run produces a structured <code>trace</code> with one entry per model and
+  tool call, plus token usage. Mid-stream disconnects surface as typed
+  errors instead of silent hangs.</p>
+
+  <h3><span class="pill shipped">shipped</span> nexushub-api — the FastAPI gateway</h3>
+  <p>Persisted agents, sessions, messages, runs and API keys. Runs execute
+  the stored agent through the runtime: synchronous runs return the full
+  record with the per-step trace; streamed runs forward the runtime's event
+  stream over SSE and record tool steps and usage as they happen. SQLite by
+  default so the first run is a single command; switching to PostgreSQL is
+  one URL change, no code.</p>
+
+  <h3><span class="pill roadmap">roadmap</span> The platform pieces</h3>
+  <p>The dashboard (Next.js), the RAG pipeline (document ingestion, chunking,
+  embeddings, pgvector retrieval), the Redis + arq job queue for long runs,
+  and the eval engine — YAML datasets, parallel runs against one agent,
+  LLM-as-judge scoring, version-to-version comparison reports. Each lands as
+  its own milestone on <code>main</code>; the <a href="roadmap.html">roadmap
+  page</a> tracks what exists and what does not.</p>
+
+  <h2>One core belief</h2>
+  <p><strong>You cannot ship an agent you cannot measure.</strong> That is
+  why tracing is not a bolt-on: the trace is part of the run record, in the
+  same table, queryable with the same API. The eval engine builds directly
+  on it — a score is only as trustworthy as the trace underneath it.</p>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    © 2026 Abolfazl Ranjbaran · MIT —
+    <a href="https://github.com/Abolfazlrwm/NexusHub">source</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/docs/architecture.md">architecture doc</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/SECURITY.md">security</a>
+  </div>
+</footer>
+
+</body>
+</html>

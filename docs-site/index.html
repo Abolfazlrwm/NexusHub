@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NexusHub — self-hosted AI agent platform</title>
+<meta name="description" content="NexusHub is a self-hosted AI agent platform: the nexusagent runtime, a FastAPI gateway with SSE streaming, API-key auth and full run traces.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-nav">
+  <div class="inner">
+    <a class="brand" href="index.html">NexusHub<span class="dot">·</span>docs</a>
+    <nav>
+      <a href="index.html" class="active">Overview</a>
+      <a href="quickstart.html">Quickstart</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="api.html">API</a>
+      <a href="roadmap.html">Roadmap</a>
+    </nav>
+    <a class="gh" href="https://github.com/Abolfazlrwm/NexusHub">GitHub ↗</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h1>NexusHub</h1>
+  <p class="lead">A self-hosted AI agent platform — build, run, trace. The
+  <strong>nexusagent</strong> runtime and the <strong>nexushub-api</strong>
+  FastAPI gateway ship today; the dashboard, RAG pipeline and eval engine
+  follow milestone by milestone.</p>
+
+  <div class="notice">
+    <strong>Status: alpha.</strong> Under active development, not
+    production-ready. Everything marked <span class="pill shipped">shipped</span>
+    exists on <code>main</code>; everything marked
+    <span class="pill roadmap">roadmap</span> does not exist yet. Do not
+    deploy it as a finished product.
+  </div>
+
+  <h2>The two packages</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>nexusagent <span class="pill shipped">v0.1.1</span></h3>
+      <p>The agent runtime engine — a standalone Python package. Bounded
+      tool-calling loop, conversation memory, streaming with usage
+      accounting, and a structured trace of every model and tool call. Talks
+      to any OpenAI-compatible endpoint: OpenAI, OpenRouter, vLLM, LM Studio,
+      or a local Ollama.</p>
+    </div>
+    <div class="card">
+      <h3>nexushub-api <span class="pill shipped">v0.2.0</span></h3>
+      <p>The FastAPI gateway that turns the runtime into a managed platform:
+      agent CRUD, sessions and message history, synchronous and streamed
+      runs (SSE), per-run observability, and API-key auth with a first-key
+      bootstrap rule. SQLite by default; PostgreSQL via one URL change.</p>
+    </div>
+  </div>
+
+  <h2>Why NexusHub</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Common pain</th><th>NexusHub answer</th></tr>
+      <tr>
+        <td>Cloud agent platforms send your data outside the company</td>
+        <td>Self-hosted by design — the gateway and the runtime run on your
+        own server, on your own database.</td>
+      </tr>
+      <tr>
+        <td>Most open-source agent tools have no observability story</td>
+        <td>Tracing-first: every run stores a per-step model/tool trace with
+        token counts and latency, queryable through the API.</td>
+      </tr>
+      <tr>
+        <td>One tool for tracing, another for RAG, a third for evals</td>
+        <td>One platform on one runtime — the eval engine (YAML datasets,
+        LLM-as-judge scoring, version comparison) is the next milestone and
+        lands on the same core.</td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Shipped today</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Runtime</h3>
+      <p>Tool calling with a bounded loop, sliding-window memory, streaming
+      events, typed errors, provider registry for OpenAI-compatible APIs.</p>
+    </div>
+    <div class="card">
+      <h3>Gateway</h3>
+      <p>Agent CRUD, sessions and messages, sync and streamed runs,
+      pagination, CORS, consistent error envelopes.</p>
+    </div>
+    <div class="card">
+      <h3>Auth</h3>
+      <p>Bearer API keys — SHA-256 hashed, prefix-identified, bootstrap via
+      the first <code>POST /api-keys</code> call.</p>
+    </div>
+    <div class="card">
+      <h3>Observability</h3>
+      <p>Run records with per-step traces for synchronous runs and tool-step
+      records for streamed runs; <code>GET /runs</code> and
+      <code>GET /runs/{id}</code> for inspection.</p>
+    </div>
+  </div>
+
+  <p><a href="quickstart.html">Read the quickstart →</a> to run the engine in
+  ten lines, or the gateway in two commands. The
+  <a href="https://github.com/Abolfazlrwm/NexusHub/releases">GitHub releases</a>
+  carry wheels and checksums for both packages.</p>
+
+  <hr>
+  <p class="meta-note">Python 3.10+ · MIT license · 159 tests across the
+  runtime (117) and the gateway (42) · English and
+  <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/README.fa.md">فارسی</a>
+  documentation.</p>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    © 2026 Abolfazl Ranjbaran · MIT —
+    <a href="https://github.com/Abolfazlrwm/NexusHub">source</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/CONTRIBUTING.md">contributing</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/SECURITY.md">security</a>
+  </div>
+</footer>
+
+</body>
+</html>

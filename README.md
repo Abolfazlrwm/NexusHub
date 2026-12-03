@@ -147,6 +147,7 @@ asyncio.run(main())
 
 ## Documentation
 
+- [Docs site](https://nexushub-docs.vercel.app) — overview, quickstart, architecture, API reference (source in [docs-site/](docs-site/), hosted on Vercel)
 - [Architecture overview](docs/architecture.md)
 - [nexusagent engine docs](packages/nexusagent/README.md)
 - [Contributing](CONTRIBUTING.md)

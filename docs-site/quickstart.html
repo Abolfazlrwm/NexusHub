@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickstart — NexusHub</title>
+<meta name="description" content="Run the nexusagent engine and the nexushub-api gateway locally: install, first agent, first API key, first streamed run.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-nav">
+  <div class="inner">
+    <a class="brand" href="index.html">NexusHub<span class="dot">·</span>docs</a>
+    <nav>
+      <a href="index.html">Overview</a>
+      <a href="quickstart.html" class="active">Quickstart</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="api.html">API</a>
+      <a href="roadmap.html">Roadmap</a>
+    </nav>
+    <a class="gh" href="https://github.com/Abolfazlrwm/NexusHub">GitHub ↗</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h1>Quickstart</h1>
+  <p class="lead">Everything below runs against the code on <code>main</code>.
+  Python 3.10 or newer is required. The engine works alone; the gateway
+  needs it installed alongside.</p>
+
+  <div class="notice">
+    <strong>Status: alpha.</strong> Interfaces may still move between minor
+    versions. Pin releases when you build on them — wheels for
+    <code>nexusagent 0.1.1</code> and <code>nexushub_api 0.2.0</code> are on
+    the <a href="https://github.com/Abolfazlrwm/NexusHub/releases">releases page</a>.
+  </div>
+
+  <h2>1 · The engine, standalone</h2>
+  <pre><code>git clone https://github.com/Abolfazlrwm/NexusHub.git
+cd NexusHub
+pip install -e "packages/nexusagent[dev]"</code></pre>
+
+  <p>The runtime talks to <strong>any OpenAI-compatible endpoint</strong>:
+  OpenAI, OpenRouter, vLLM, LM Studio, or a local Ollama.</p>
+
+  <pre><code>import asyncio
+
+from nexusagent import Agent, AgentConfig, OpenAICompatProvider
+
+
+async def main() -&gt; None:
+    provider = OpenAICompatProvider(
+        model="gpt-4o-mini",                    # or "qwen2.5" via Ollama
+        api_key="sk-...",                       # "ollama" for local models
+        base_url="https://api.openai.com/v1",   # or "http://localhost:11434/v1"
+    )
+    agent = Agent(
+        config=AgentConfig(system_prompt="You are a precise assistant."),
+        provider=provider,
+    )
+    result = await agent.run("What is 37 * 142? Use the calculator.")
+    print(result.output)              # final answer
+    print(result.usage.total_tokens)  # token accounting
+    print(result.trace.model_dump())  # every model call &amp; tool call
+
+
+asyncio.run(main())</code></pre>
+
+  <p>Built-in tools: <code>calculator</code>, <code>datetime</code>,
+  <code>uuid</code>. Custom tools subclass
+  <code>nexusagent.tools.Tool</code> and are registered on the agent config.</p>
+
+  <h2>2 · The gateway</h2>
+  <pre><code>pip install -e "apps/api[dev]"
+uvicorn nexushub_api.main:app --reload --port 8000</code></pre>
+
+  <p>Configuration comes from the environment (pydantic-settings reads a
+  <code>.env</code> file automatically — copy
+  <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/.env.example"><code>.env.example</code></a>
+  as the starting point):</p>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th>Variable</th><th>Default</th><th>What it does</th></tr>
+      <tr><td><code>NEXUS_DATABASE_URL</code></td><td><code>sqlite:///./nexushub.db</code></td><td>Any SQLAlchemy URL — Postgres works unchanged</td></tr>
+      <tr><td><code>NEXUS_DEBUG</code></td><td><code>false</code></td><td>Include exception text in 500 error envelopes</td></tr>
+      <tr><td><code>NEXUS_CORS_ORIGINS</code></td><td>localhost:3000</td><td>JSON list of allowed browser origins</td></tr>
+      <tr><td><code>NEXUS_DEFAULT_PAGE_SIZE</code></td><td><code>20</code></td><td>Page size when a request omits <code>?limit=</code></td></tr>
+      <tr><td><code>OPENAI_API_KEY</code></td><td>—</td><td>Engine fallback when an agent's provider config omits it</td></tr>
+      <tr><td><code>OPENAI_BASE_URL</code></td><td><code>https://api.openai.com/v1</code></td><td>Engine fallback base URL</td></tr>
+    </table>
+  </div>
+
+  <h2>3 · The first API key</h2>
+  <p>While the database holds <strong>zero active keys</strong>,
+  <code>POST /api-keys</code> is open — that is the bootstrap. Afterwards it
+  requires an existing key, and every other route requires
+  <code>Authorization: Bearer &lt;key&gt;</code>. Only the bootstrap response
+  ever shows the plaintext key; the database stores only its SHA-256 hash
+  and prefix.</p>
+
+  <pre><code>curl -s -X POST http://localhost:8000/api-keys \
+  -H "Content-Type: application/json" \
+  -d '{"name": "local-dev"}'</code></pre>
+
+  <h2>4 · Create an agent and run it</h2>
+  <pre><code>curl -s -X POST http://localhost:8000/agents \
+  -H "Authorization: Bearer nx_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "mathy",
+    "system_prompt": "You are a precise assistant.",
+    "provider_config": {"model": "gpt-4o-mini"},
+    "tools": ["calculator"]
+  }'</code></pre>
+
+  <p>A synchronous run returns the full record, trace included:</p>
+
+  <pre><code>curl -s -X POST http://localhost:8000/agents/&lt;agent_id&gt;/runs \
+  -H "Authorization: Bearer nx_..." \
+  -H "Content-Type: application/json" \
+  -d '{"input": "What is 37 * 142?"}'</code></pre>
+
+  <p>Or stream it over SSE — the gateway forwards the runtime's events
+  (<code>text_delta</code>, <code>tool_call_started</code>,
+  <code>tool_call_finished</code>, …) and closes with
+  <code>run_finished</code> or <code>run_failed</code>:</p>
+
+  <pre><code>curl -N -X POST http://localhost:8000/agents/&lt;agent_id&gt;/runs/stream \
+  -H "Authorization: Bearer nx_..." \
+  -H "Content-Type: application/json" \
+  -d '{"input": "What is 37 * 142?"}'</code></pre>
+
+  <p>Continue from there: sessions give an agent memory across runs
+  (<a href="api.html">API reference</a>), and every run — streamed or not —
+  lands in <code>GET /runs</code> with its trace.</p>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    © 2026 Abolfazl Ranjbaran · MIT —
+    <a href="https://github.com/Abolfazlrwm/NexusHub">source</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/CONTRIBUTING.md">contributing</a> ·
+    <a href="https://github.com/Abolfazlrwm/NexusHub/blob/main/SECURITY.md">security</a>
+  </div>
+</footer>
+
+</body>
+</html>
