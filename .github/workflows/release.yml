@@ -36,6 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # --repo and --notes-from-tag don't combine in gh; the repository
+          # is resolved from the checkout, so --repo is not needed here.
           gh release create "${GITHUB_REF_NAME}" dist/* \
-            --repo "${GITHUB_REPOSITORY}" \
             --verify-tag --notes-from-tag
