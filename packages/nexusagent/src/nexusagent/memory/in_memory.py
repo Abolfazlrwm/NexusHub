@@ -13,13 +13,10 @@ class InMemoryMemory(BaseMemory):
 
     When ``max_messages`` is set, the oldest messages are dropped once the
     history grows past the limit — except system messages, which are pinned
-    so the agent's instructions survive every trim. This keeps long
-    conversations within a predictable token budget without the model
-    "forgetting" who it is.
-
-    The history lives and dies with the instance: use one memory per
-    conversation. Durable stores (Postgres, Redis) are provided by the
-    platform layer.
+    so the agent's instructions survive every trim. Trimming happens in
+    whole turns: an assistant message that requested tool calls is never
+    separated from its tool results, since providers reject a history where
+    a tool result has no matching request.
     """
 
     def __init__(self, max_messages: int | None = None) -> None:
@@ -49,14 +46,35 @@ class InMemoryMemory(BaseMemory):
         self._messages.clear()
 
     def _trim(self) -> None:
-        """Drop the oldest non-system messages until within the limit."""
+        """Drop the oldest complete turns until within the limit."""
         if self._max_messages is None:
             return
         while len(self._messages) > self._max_messages:
-            for index, message in enumerate(self._messages):
-                if message.role is not Role.SYSTEM:
-                    del self._messages[index]
-                    break
-            else:
-                # Only system messages left — nothing more we can drop.
-                break
+            start = self._first_removable()
+            if start is None:
+                return
+            boundary = self._turn_boundary(start)
+            if boundary is None or boundary >= len(self._messages):
+                # Nothing removable without breaking the history up: either
+                # only pinned system messages remain, or the trailing turn
+                # would be cut. Consistency wins over the budget.
+                return
+            del self._messages[start:boundary]
+
+    def _first_removable(self) -> int | None:
+        """Index of the first non-system message, or ``None``."""
+        for index, message in enumerate(self._messages):
+            if message.role is not Role.SYSTEM:
+                return index
+        return None
+
+    def _turn_boundary(self, start: int) -> int | None:
+        """Index one past the oldest removable turn starting at ``start``."""
+        head = self._messages[start]
+        if head.role is Role.ASSISTANT and head.tool_calls:
+            # Keep the request together with every result it produced.
+            start += 1
+            while start < len(self._messages) and self._messages[start].role is Role.TOOL:
+                start += 1
+            return start
+        return start + 1
