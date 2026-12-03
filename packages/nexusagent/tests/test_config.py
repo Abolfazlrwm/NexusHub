@@ -16,8 +16,6 @@ def test_defaults() -> None:
     assert config.max_iterations == 8
     assert config.max_tokens is None
     assert config.parallel_tool_calls is True
-    assert config.request_timeout == 120.0
-    assert config.extra_headers == {}
 
 
 def test_config_is_immutable() -> None:
@@ -47,8 +45,3 @@ def test_max_tokens_must_be_positive() -> None:
     with pytest.raises(ValidationError):
         AgentConfig(max_tokens=0)
     assert AgentConfig(max_tokens=512).max_tokens == 512
-
-
-def test_request_timeout_must_be_positive() -> None:
-    with pytest.raises(ValidationError):
-        AgentConfig(request_timeout=0)

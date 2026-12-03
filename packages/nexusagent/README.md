@@ -9,7 +9,7 @@ a full trace of what it did.
 
 The [NexusHub platform](../../README.md) is a service layer around this
 engine — agents, traces, RAG and evaluation behind a dashboard. The engine
-deliberately knows nothing about the platform: you can embed it anywhere.
+itself knows nothing about that layer: you can embed it anywhere.
 
 ## Design principles
 
@@ -20,10 +20,10 @@ deliberately knows nothing about the platform: you can embed it anywhere.
   error goes back to the model as a tool result, and the model can recover,
   apologize or route around it. Only infrastructure errors (auth, network,
   exhausted budget) raise.
-- **First-class tracing.** Every run records every model call (usage,
+- **Tracing built in.** Every run records every model call (usage,
   latency, finish reason) and every tool call (arguments, output, error
   kind, latency) as structured steps — `result.trace` is the whole story.
-- **Streaming as a first-class path.** `run_stream()` yields typed events
+- **Streaming as the primary path.** `run_stream()` yields typed events
   (`text_delta`, `tool_call_started`, …) ready to be serialized straight to
   SSE.
 - **No `eval()`/`exec()` on model input.** The calculator parses
@@ -57,10 +57,10 @@ async def main() -> None:
         config=AgentConfig(system_prompt="You are a precise assistant."),
     )
     result = await agent.run("What is 37 * 142? Use the calculator.")
-    print(result.output)               # the final answer
-    print(result.finish_reason)         # stop | tool_calls | max_iterations
-    print(result.usage.total_tokens)    # token accounting
-    print(result.trace.model_dump())    # every model call and tool call
+    print(result.output)                       # the final answer
+    print(result.finish_reason.value)          # "stop" or "max_iterations"
+    print(result.usage.total_tokens)           # token accounting
+    print(result.trace.model_dump())           # every model call and tool call
 
 
 asyncio.run(main())
@@ -70,7 +70,6 @@ asyncio.run(main())
 
 ```python
 from nexusagent import Tool, ToolRegistry, register_builtin_tools
-from nexusagent.tools import CalculatorTool
 
 registry = register_builtin_tools(ToolRegistry())  # calculator, datetime, uuid
 
@@ -114,8 +113,10 @@ async for event in agent.run_stream("Draft a haiku about traces."):
 
 `InMemoryMemory` keeps the conversation in process memory with an optional
 sliding window (`InMemoryMemory(max_messages=40)`) that pins system
-messages so instructions survive trimming. Share one memory instance
-across `run()` calls for a multi-turn conversation.
+messages so instructions survive trimming. Trims drop whole turns: an
+assistant message that requested tool calls is never separated from its
+tool results, so a trimmed history stays valid for the provider. Share one
+memory instance across `run()` calls for a multi-turn conversation.
 
 ## Examples
 
@@ -136,8 +137,8 @@ python examples/tool_agent.py
 make check        # from the repository root: ruff + mypy + pytest
 ```
 
-- 100+ tests, no network access required (providers are faked/mocked)
-- `ruff` for lint and formatting, `mypy --strict`-ish for types
+- 117 tests, no network access required (providers are faked/mocked)
+- `ruff` for lint and formatting, `mypy` for types
 - Python 3.10 – 3.13
 
 ## License

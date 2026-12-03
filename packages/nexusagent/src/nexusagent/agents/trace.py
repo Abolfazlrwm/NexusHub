@@ -1,10 +1,9 @@
 """Run traces: a durable record of everything a run did.
 
 Every model call and every tool invocation becomes a step with its own
-latency and usage. The platform persists these steps with each run — they
-are what the trace viewer renders and what eval cost metrics are computed
-from. A trace is proof of what the agent actually did, not what we think
-it did.
+latency and usage. Host applications persist these steps with each run —
+they are what a trace viewer renders and what eval cost metrics are
+computed from.
 """
 
 from __future__ import annotations

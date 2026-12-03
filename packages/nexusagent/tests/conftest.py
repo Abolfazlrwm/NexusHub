@@ -73,11 +73,15 @@ def text_result(text: str, *, prompt: int = 10, completion: int = 5) -> ChatResu
 
 
 def tool_result(
-    calls: list[ToolCall], *, prompt: int = 10, completion: int = 5
+    calls: list[ToolCall],
+    *,
+    content: str | None = None,
+    prompt: int = 10,
+    completion: int = 5,
 ) -> ChatResult:
-    """A ChatResult requesting tool calls."""
+    """A ChatResult requesting tool calls, optionally with streamed text."""
     return ChatResult(
-        content=None,
+        content=content,
         tool_calls=calls,
         usage=Usage(prompt_tokens=prompt, completion_tokens=completion),
         finish_reason=FinishReason.TOOL_CALLS,

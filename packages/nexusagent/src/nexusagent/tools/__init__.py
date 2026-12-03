@@ -2,8 +2,8 @@
 
 The built-ins are intentionally small and safe: they demonstrate the Tool
 contract and cover the most common "model needs a fact or a function"
-cases. Platform-specific tools (web search, RAG retrieval, database query)
-live in the platform, not the engine.
+cases. Application-specific tools (web search, retrieval, database query)
+belong in the host application, not here.
 """
 
 from __future__ import annotations

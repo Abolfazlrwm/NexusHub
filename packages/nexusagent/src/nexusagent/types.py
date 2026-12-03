@@ -50,11 +50,10 @@ class ToolCall(BaseModel):
     def from_openai(cls, payload: dict[str, Any]) -> ToolCall:
         """Build a :class:`ToolCall` from an OpenAI-format ``tool_calls`` entry.
 
-        Malformed JSON in ``arguments`` is tolerated on purpose: models do
-        emit broken JSON occasionally. ``raw_arguments`` keeps the original
-        string and ``arguments`` falls back to an empty dict, so tool
-        execution surfaces a helpful error to the model instead of crashing
-        the run.
+        Malformed JSON in ``arguments`` is tolerated: models do emit broken
+        JSON occasionally. ``raw_arguments`` keeps the original string and
+        ``arguments`` falls back to an empty dict, so tool execution
+        surfaces a helpful error to the model instead of crashing the run.
         """
         function = payload.get("function") or {}
         raw = function.get("arguments")
@@ -79,13 +78,26 @@ class ToolCall(BaseModel):
         )
 
     def to_openai(self) -> dict[str, Any]:
-        """Serialize back to the OpenAI wire format."""
+        """Serialize back to the OpenAI wire format.
+
+        ``raw_arguments`` is replayed when it parses as a JSON object;
+        otherwise the (possibly repaired) ``arguments`` dict is serialized
+        instead, so a malformed tool call from an earlier turn cannot poison
+        every subsequent request.
+        """
+        arguments = self.raw_arguments
+        if arguments:
+            try:
+                if not isinstance(json.loads(arguments), dict):
+                    raise ValueError
+            except ValueError:
+                arguments = ""
         return {
             "id": self.id,
             "type": "function",
             "function": {
                 "name": self.name,
-                "arguments": self.raw_arguments or json.dumps(self.arguments),
+                "arguments": arguments or json.dumps(self.arguments),
             },
         }
 
@@ -108,6 +120,11 @@ class Usage(BaseModel):
             prompt_tokens=self.prompt_tokens + other.prompt_tokens,
             completion_tokens=self.completion_tokens + other.completion_tokens,
         )
+
+    def __radd__(self, other: object) -> Usage:
+        if isinstance(other, int) and other == 0:
+            return self
+        return self.__add__(other)
 
 
 class Message(BaseModel):
@@ -154,6 +171,10 @@ class Message(BaseModel):
         payload: dict[str, Any] = {"role": self.role.value}
         if self.content is not None:
             payload["content"] = self.content
+        elif self.role is Role.ASSISTANT and not self.tool_calls:
+            # Providers reject an assistant message with neither content nor
+            # tool calls; keep the shape valid instead.
+            payload["content"] = ""
         if self.tool_calls:
             payload["tool_calls"] = [call.to_openai() for call in self.tool_calls]
         if self.role is Role.TOOL:
