@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
+from sqlalchemy.exc import IntegrityError
 
 from .. import crud
 from ..deps import PageParams, SessionDep, require_api_key
@@ -21,12 +22,25 @@ def _get_or_404(session: SessionDep, agent_id: str) -> Agent:
     return agent
 
 
+def _commit_or_conflict(session: SessionDep, name: str) -> None:
+    """Commit, mapping a lost name race to 409.
+
+    The pre-insert name check catches the common case, but two concurrent
+    creates can still slip past it; the unique constraint is the final say.
+    """
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(f"agent name '{name}' is already taken") from exc
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=AgentRead)
 def create_agent(data: AgentCreate, session: SessionDep) -> Agent:
     if crud.get_agent_by_name(session, data.name) is not None:
         raise ConflictError(f"agent name '{data.name}' is already taken")
     agent = crud.create_agent(session, data)
-    session.commit()
+    _commit_or_conflict(session, data.name)
     session.refresh(agent)
     return agent
 
@@ -56,7 +70,7 @@ def update_agent(agent_id: str, data: AgentUpdate, session: SessionDep) -> Agent
         if existing is not None and existing.id != agent.id:
             raise ConflictError(f"agent name '{data.name}' is already taken")
     agent = crud.update_agent(session, agent, data)
-    session.commit()
+    _commit_or_conflict(session, data.name or agent.name)
     session.refresh(agent)
     return agent
 

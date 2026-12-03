@@ -5,13 +5,17 @@ Every error the API returns has the same shape::
     {"error": {"code": "not_found", "message": "..."}}
 
 Clients only ever need to read ``error.code``; humans read the message.
-Engine failures surface as ``upstream_error`` — a gateway should never
-pretend a provider outage is a client mistake.
+Every failure class is funnelled through it — including validation errors
+and unexpected exceptions — so clients parse one envelope, not one per
+framework quirk. With ``NEXUS_DEBUG=true`` the 500 envelope also carries
+the exception text, which keeps development honest without leaking
+internals in production.
 """
 
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from nexusagent import ConfigurationError, NexusAgentError
 
@@ -61,12 +65,30 @@ def _envelope(code: str, message: str) -> dict[str, dict[str, str]]:
     return {"error": {"code": code, "message": message}}
 
 
+def _describe_validation_error(exc: RequestValidationError) -> str:
+    parts = []
+    for error in exc.errors():
+        loc = ".".join(str(item) for item in error.get("loc", ()) if item != "body")
+        parts.append(f"{loc or 'request'}: {error.get('msg', 'invalid value')}")
+    return "; ".join(parts)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach the error envelope handlers to ``app``."""
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=_envelope(exc.code, str(exc)))
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # FastAPI's default 422 body is a bare ``detail`` list; route it
+        # through the envelope like every other failure.
+        return JSONResponse(
+            status_code=422, content=_envelope("validation_error", _describe_validation_error(exc))
+        )
 
     @app.exception_handler(ConfigurationError)
     async def handle_configuration_error(request: Request, exc: ConfigurationError) -> JSONResponse:
@@ -77,3 +99,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(NexusAgentError)
     async def handle_engine_error(request: Request, exc: NexusAgentError) -> JSONResponse:
         return JSONResponse(status_code=502, content=_envelope("upstream_error", str(exc)))
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        settings = getattr(request.app.state, "settings", None)
+        debug = bool(settings and settings.debug)
+        message = f"{type(exc).__name__}: {exc}" if debug else "internal server error"
+        return JSONResponse(status_code=500, content=_envelope("internal_error", message))

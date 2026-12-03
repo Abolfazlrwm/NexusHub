@@ -37,7 +37,7 @@ def test_run_persists_history_in_session(fake_provider_client, headers, agent):
 
     messages = fake_provider_client.get(
         f"/v1/sessions/{chat_session['id']}/messages", headers=headers
-    ).json()
+    ).json()["items"]
     roles = [message["role"] for message in messages]
     # system prompt is seeded by the engine, not stored; storage records the exchange
     assert roles == ["user", "assistant"]
@@ -50,8 +50,18 @@ def test_run_persists_history_in_session(fake_provider_client, headers, agent):
     assert second.status_code == 201
     messages = fake_provider_client.get(
         f"/v1/sessions/{chat_session['id']}/messages", headers=headers
-    ).json()
+    ).json()["items"]
     assert [message["role"] for message in messages] == ["user", "assistant", "user", "assistant"]
+
+
+def test_validation_errors_use_the_error_envelope(client, headers, agent):
+    response = client.get(
+        "/v1/agents", params={"limit": "abc"}, headers=headers
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "limit" in error["message"]
 
 
 def test_run_rejects_foreign_session(fake_provider_client, headers, agent, client):

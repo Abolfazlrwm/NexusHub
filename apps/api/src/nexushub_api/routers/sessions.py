@@ -62,13 +62,20 @@ def get_session_by_id(session_id: str, session: SessionDep) -> ChatSession:
     return _get_session_or_404(session, session_id)
 
 
-@router.get("/sessions/{session_id}/messages", response_model=list[MessageRead])
-def list_session_messages(session_id: str, session: SessionDep) -> list[MessageRead]:
+@router.get("/sessions/{session_id}/messages", response_model=Page[MessageRead])
+def list_session_messages(
+    session_id: str, params: PageParams, session: SessionDep
+) -> Page[MessageRead]:
     chat_session = _get_session_or_404(session, session_id)
-    return [
-        MessageRead.model_validate(message)
-        for message in crud.list_messages(session, chat_session.id)
-    ]
+    limit, offset = params
+    messages = crud.list_messages(session, chat_session.id)
+    window = messages[offset : offset + limit]
+    return Page(
+        items=[MessageRead.model_validate(message) for message in window],
+        total=len(messages),
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

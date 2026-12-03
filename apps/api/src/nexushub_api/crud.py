@@ -49,6 +49,17 @@ def update_agent(session: Session, agent: Agent, data: AgentUpdate) -> Agent:
 
 
 def delete_agent(session: Session, agent: Agent) -> None:
+    """Remove an agent together with its sessions, messages and runs."""
+    for chat_session in list(
+        session.exec(select(ChatSession).where(ChatSession.agent_id == agent.id))
+    ):
+        for message in list(
+            session.exec(select(Message).where(Message.session_id == chat_session.id))
+        ):
+            session.delete(message)
+        session.delete(chat_session)
+    for run in list(session.exec(select(Run).where(Run.agent_id == agent.id))):
+        session.delete(run)
     session.delete(agent)
 
 
@@ -112,8 +123,11 @@ def list_sessions_for_agent(
 
 
 def delete_chat_session(session: Session, chat_session: ChatSession) -> None:
+    """Remove a session with its messages and the runs that belong to it."""
     for message in list(session.exec(select(Message).where(Message.session_id == chat_session.id))):
         session.delete(message)
+    for run in list(session.exec(select(Run).where(Run.session_id == chat_session.id))):
+        session.delete(run)
     session.delete(chat_session)
 
 
@@ -125,6 +139,7 @@ def add_message(
     content: str | None,
     tool_calls: list[dict[str, object]] | None = None,
     tool_call_id: str | None = None,
+    name: str | None = None,
 ) -> Message:
     message = Message(
         id=new_id(),
@@ -133,6 +148,7 @@ def add_message(
         content=content,
         tool_calls=list(tool_calls) if tool_calls else None,
         tool_call_id=tool_call_id,
+        name=name,
     )
     session.add(message)
     session.flush()

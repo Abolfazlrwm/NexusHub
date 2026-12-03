@@ -1,8 +1,7 @@
 """Request and response schemas.
 
-Read models are deliberately explicit (not ``model_config = from_orm``
-dumped wholesale) so the HTTP contract stays stable even if a table gains
-internal columns.
+Read models are explicit (not ``model_config = from_orm`` dumped wholesale)
+so the HTTP contract stays stable even if a table gains internal columns.
 """
 
 from __future__ import annotations
@@ -40,19 +39,35 @@ class AgentUpdate(BaseModel):
 
 
 # Keys whose values must never leave the server verbatim (provider_config
-# may carry an OpenAI-compatible api_key).
-_PROVIDER_SECRET_KEYS = {"api_key", "apikey", "secret", "token", "password", "authorization"}
+# may carry an OpenAI-compatible api_key). Matching is case-insensitive and
+# applied recursively, so secrets nested in dicts are covered too.
+_SECRET_KEYS = {
+    "access_token",
+    "api_key",
+    "apikey",
+    "authorization",
+    "client_secret",
+    "password",
+    "private_key",
+    "secret",
+    "secret_key",
+    "token",
+}
+
+
+def _mask_value(key: str, value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _mask_value(str(k), v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_value(key, item) for item in value]
+    if key.lower() in _SECRET_KEYS and isinstance(value, str) and value:
+        return f"***{value[-4:]}" if len(value) > 4 else "***"
+    return value
 
 
 def _mask_provider_config(cfg: dict[str, Any] | None) -> dict[str, Any]:
     """Redact secret-looking provider_config values, keeping a 4-char tail."""
-    out: dict[str, Any] = {}
-    for key, value in (cfg or {}).items():
-        if key.lower() in _PROVIDER_SECRET_KEYS and isinstance(value, str) and value:
-            out[key] = f"***{value[-4:]}" if len(value) > 4 else "***"
-        else:
-            out[key] = value
-    return out
+    return {key: _mask_value(key, value) for key, value in (cfg or {}).items()}
 
 
 class AgentRead(BaseModel):
@@ -130,6 +145,7 @@ class MessageRead(BaseModel):
     content: str | None
     tool_calls: list[dict[str, Any]] | None
     tool_call_id: str | None
+    name: str | None
     created_at: datetime
 
 
