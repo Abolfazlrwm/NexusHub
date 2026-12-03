@@ -30,8 +30,9 @@ All settings are `NEXUS_`-prefixed environment variables:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NEXUS_DATABASE_URL` | `sqlite:///./nexushub.db` | Any SQLAlchemy URL (Postgres works unchanged) |
-| `NEXUS_DEBUG` | `false` | Verbose errors |
+| `NEXUS_DEBUG` | `false` | Include exception text in 500 envelopes |
 | `NEXUS_CORS_ORIGINS` | localhost:3000 | Dashboard origins (JSON list) |
+| `NEXUS_DEFAULT_PAGE_SIZE` | `20` | Page size when a request omits `limit` |
 
 Provider secrets stay out of the database by default: runs read
 `OPENAI_API_KEY` / `OPENAI_BASE_URL` from the environment unless an agent's
@@ -58,7 +59,7 @@ Bearer API keys: `Authorization: Bearer nx_...`.
 | `GET` / `PATCH` / `DELETE` | `/v1/agents/{id}` | Read / update / delete an agent |
 | `POST` / `GET` | `/v1/agents/{id}/sessions` | Open / list chat sessions |
 | `GET` | `/v1/sessions/{id}` | Session detail |
-| `GET` | `/v1/sessions/{id}/messages` | Stored transcript |
+| `GET` | `/v1/sessions/{id}/messages` | Stored transcript (paginated) |
 | `DELETE` | `/v1/sessions/{id}` | Delete a session and its messages |
 | `POST` | `/v1/agents/{id}/runs` | Execute a run synchronously |
 | `POST` | `/v1/agents/{id}/runs/stream` | Execute a run, streaming SSE events |
@@ -67,10 +68,11 @@ Bearer API keys: `Authorization: Bearer nx_...`.
 
 ### The run contract
 
-Creating a run always succeeds (201) as long as the agent and session exist —
-the **outcome lives on the run resource**. A provider outage produces a run
-with `status="failed"` and an `error` string, not a 5xx, so clients get a
-durable record of what happened instead of a transient HTTP error.
+A run request answers `201` as soon as the agent and session exist — what
+the model actually did lives on the run resource, not the HTTP status. When
+the provider is unreachable the run is stored with `status="failed"` and an
+`error` string instead of the request failing with a 5xx, so clients can
+poll `GET /v1/runs/{id}` for a durable answer.
 
 SSE streams emit the engine's event protocol verbatim:
 `run_started`, `iteration_started`, `text_delta`, `tool_call_started`,
@@ -81,7 +83,7 @@ SSE streams emit the engine's event protocol verbatim:
 Sessions are the persistence side of conversations. The engine re-seeds its
 system prompt every run; the database stores only the actual exchange
 (`user`, `assistant`, `tool` messages), and each run in the same session
-replays that transcript before executing.
+replays that transcript before executing — on the streaming endpoint too.
 
 ## Design notes
 

@@ -1,7 +1,7 @@
-.PHONY: help install install-api test test-api lint lint-all typecheck typecheck-api check run-api
+.PHONY: help install install-api test test-api lint lint-all typecheck typecheck-api check check-all run-api
 
 help:  ## Show available tasks
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033%-16s\033 %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 install:  ## Install engine dev dependencies
 	pip install -e "packages/nexusagent[dev]"
@@ -30,6 +30,12 @@ typecheck-api:  ## Type-check the gateway with mypy
 check: lint typecheck test  ## Run all engine checks (lint + types + tests)
 
 check-all: lint-all typecheck typecheck-api test test-api  ## Run every check in the monorepo
+
+build:  ## Build sdists and wheels for both packages into dist/
+	mkdir -p dist
+	pip install -q build
+	python -m build --outdir dist packages/nexusagent
+	python -m build --outdir dist apps/api
 
 run-api:  ## Start the gateway locally (http://127.0.0.1:8000)
 	uvicorn nexushub_api.main:app --reload --port 8000

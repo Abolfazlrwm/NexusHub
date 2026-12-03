@@ -31,12 +31,12 @@ English · [فارسی](README.fa.md)
 
 NexusHub is an open-source, **self-hosted platform for building, running and managing AI agents** — think Dify or LangSmith, but lighter, simpler, and entirely on your own infrastructure.
 
-It is built on one core idea: **you cannot ship an agent you cannot measure.** Every run is fully traced today — every model call, tool call, token count and latency — and the eval engine (YAML datasets, LLM-as-judge scoring, version comparison) is the next milestone.
+It is built on one core idea: **you cannot ship an agent you cannot measure.** Every run is traced — every model call, tool call, token count and latency — and the eval engine (YAML datasets, LLM-as-judge scoring, version comparison) is the next milestone.
 
 | Common pain | NexusHub answer |
 | --- | --- |
 | Cloud agent platforms send your data outside the company | Self-hosted by design — everything runs on your own server; one-command docker compose is on the roadmap |
-| Most open-source agent tools have no eval story | A tracing-first runtime today; the eval engine — YAML datasets, LLM-as-judge scoring, version comparison — is the next milestone |
+| Most open-source agent tools have no eval story | Tracing-first runtime today — synchronous runs store the full per-step trace; streamed runs record tool steps and usage — and the eval engine is the next milestone |
 | One tool for RAG, another for eval, another for tracing | One platform on one runtime: traces and observability today, RAG and evals landing on the same core |
 
 ## Architecture
@@ -102,7 +102,7 @@ NexusHub is under active development. Work lands on feature branches and is merg
 - [x] **nexusagent runtime** — types, tool calling, memory, streaming, tracing
 - [x] **Built-in tools** — calculator, datetime, uuid
 - [x] **FastAPI gateway** — agent CRUD, chat with SSE streaming, API-key auth
-- [x] **Runs & traces** — full run history with per-step traces
+- [x] **Runs & traces** — full run history; synchronous runs store the per-step model/tool trace, streamed runs record tool steps and usage
 - [ ] **RAG pipeline** — document ingestion, embeddings, pgvector retrieval
 - [ ] **Job queue** — Redis + arq async workers
 - [ ] **Eval engine** — YAML datasets, parallel runs, scoring, comparison
