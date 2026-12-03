@@ -1,0 +1,41 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build distributions and publish the release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel for both packages
+        run: |
+          pip install build
+          mkdir -p dist
+          python -m build --outdir dist packages/nexusagent
+          python -m build --outdir dist apps/api
+
+      - name: Smoke-test the wheels in a clean venv
+        run: |
+          python -m venv /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install --quiet dist/nexusagent-*.whl
+          /tmp/wheel-check/bin/python -c "import nexusagent; print(nexusagent.__version__)"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag --notes-from-tag
