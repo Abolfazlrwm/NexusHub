@@ -50,8 +50,9 @@ class OpenAICompatProvider:
     """Chat provider for any OpenAI-compatible ``/chat/completions`` endpoint.
 
     Pass ``http_client`` to inject a pre-configured :class:`httpx.AsyncClient`
-    (used by tests and by the platform for connection pooling); otherwise a
-    client is created lazily and reused.
+    (handy for tests and shared connection pools). An injected client is
+    owned by the caller and never closed by the provider; one the provider
+    creates itself is closed by :meth:`aclose`.
     """
 
     name = "openai"
@@ -74,6 +75,21 @@ class OpenAICompatProvider:
         self._api_key = api_key
         self._default_headers = dict(default_headers or {})
         self._client = http_client
+        # An injected client belongs to the caller; only clients this
+        # provider created itself are closed by aclose().
+        self._owns_client = http_client is None
+
+    async def aclose(self) -> None:
+        """Close the client this provider owns, if it created one."""
+        if self._client is not None and self._owns_client:
+            await self._client.aclose()
+            self._client = None
+
+    async def __aenter__(self) -> OpenAICompatProvider:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        await self.aclose()
 
     # -- public API ------------------------------------------------------------
 
@@ -100,7 +116,9 @@ class OpenAICompatProvider:
         ``done`` event carrying the assembled result.
         """
         payload = self._build_payload(messages, tools, overrides, stream=True)
-        payload["stream_options"] = {"include_usage": True}
+        # Ask for usage data, but leave room for callers who disable it —
+        # some older OpenAI-compatible servers reject the field outright.
+        payload.setdefault("stream_options", {"include_usage": True})
 
         client = self._ensure_client()
         request = client.build_request(
@@ -116,8 +134,13 @@ class OpenAICompatProvider:
         try:
             if response.status_code >= 400:
                 await self._raise_for_status(response)
-            async for event in self._parse_stream(response):
-                yield event
+            try:
+                async for event in self._parse_stream(response):
+                    yield event
+            except httpx.HTTPError as exc:
+                # Disconnects and read errors mid-stream used to escape as
+                # raw httpx exceptions; map them like any other failure.
+                raise ProviderError(f"provider stream failed mid-response: {exc}") from exc
         finally:
             await response.aclose()
 
@@ -233,10 +256,15 @@ class OpenAICompatProvider:
                 continue
 
             model = chunk.get("model") or model
+            usage_chunk = chunk.get("usage")
+            if usage_chunk is not None:
+                # Most providers send a dedicated usage-only chunk at the end
+                # (when include_usage is on); some attach usage to the final
+                # choices chunk instead. Both are handled here, and a chunk
+                # without usage never resets what we have already counted.
+                usage = _parse_usage(usage_chunk)
             choices = chunk.get("choices") or []
             if not choices:
-                # Usage-only chunk, sent when stream_options.include_usage is on.
-                usage = _parse_usage(chunk.get("usage"))
                 continue
 
             choice = choices[0]
@@ -244,7 +272,7 @@ class OpenAICompatProvider:
             delta = choice.get("delta") or {}
 
             content_delta = delta.get("content")
-            if content_delta:
+            if content_delta:  # falsy deltas (None or "") add nothing to append
                 text_parts.append(content_delta)
                 yield ProviderEvent(type="text_delta", delta=content_delta)
 

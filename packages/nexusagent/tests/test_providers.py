@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
@@ -166,7 +166,13 @@ async def test_rate_limit_error_mapped_with_retry_after() -> None:
         with pytest.raises(ProviderRateLimitError) as excinfo:
             await provider.complete([Message.user("hi")])
     assert excinfo.value.retry_after == "30"
+    assert excinfo.value.retry_after_seconds == 30.0
     assert excinfo.value.status_code == 429
+
+
+def test_retry_after_seconds_is_none_for_http_dates() -> None:
+    error = ProviderRateLimitError("slow down", retry_after="Wed, 21 Oct 2026 07:28:00 GMT")
+    assert error.retry_after_seconds is None
 
 
 async def test_server_error_mapped() -> None:
@@ -355,6 +361,124 @@ async def test_stream_sends_stream_options_and_tools() -> None:
     assert payload["tools"] == [{"type": "function", "function": {"name": "calc"}}]
 
 
+async def test_stream_skips_garbage_lines() -> None:
+    # Real proxies inject keep-alive comments, split frames and malformed
+    # JSON; the parser should skip them without dying or dropping deltas.
+    body = (
+        ": keep-alive\n"
+        "\n"
+        'data: {"model": "test-model", "choices": [{"index": 0, "delta": {"content": "Hel"}}]}\n'
+        "\n"
+        "data: {broken json\n"
+        "\n"
+        'data: {"model": "test-model", "choices": [{"index": 0, "delta": {"content": "lo"}}]}\n'
+        "\n"
+        "data: [DONE]\n"
+        "\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=body.encode())
+
+    async with make_client(handler) as client:
+        provider = OpenAICompatProvider(model="test-model", http_client=client)
+        events = [event async for event in provider.stream([Message.user("hi")])]
+
+    assert [event.type for event in events] == ["text_delta", "text_delta", "done"]
+    done = events[-1].result
+    assert done is not None
+    assert done.content == "Hello"
+
+
+async def test_stream_parses_usage_on_final_choices_chunk() -> None:
+    # Some providers attach usage to the last chunk that still has choices
+    # instead of emitting a dedicated usage-only chunk (Ollama's shim and
+    # several gateways do this).
+    chunks = [
+        {"model": "test-model", "choices": [{"index": 0, "delta": {"content": "Hi"}}]},
+        {
+            "model": "test-model",
+            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 9, "completion_tokens": 1},
+        },
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=sse_body(chunks).encode())
+
+    async with make_client(handler) as client:
+        provider = OpenAICompatProvider(model="test-model", http_client=client)
+        events = [event async for event in provider.stream([Message.user("hi")])]
+
+    done = events[-1].result
+    assert done is not None
+    assert done.usage == Usage(prompt_tokens=9, completion_tokens=1)
+
+
+async def test_stream_heartbeat_chunks_do_not_reset_usage() -> None:
+    # Proxies sometimes emit keep-alive chunks without usage; those must not
+    # zero out usage that was already counted.
+    chunks = [
+        {"model": "test-model", "choices": [{"index": 0, "delta": {"content": "Hi"}}]},
+        {"model": "test-model", "choices": []},
+        {
+            "model": "test-model",
+            "choices": [],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2},
+        },
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=sse_body(chunks).encode())
+
+    async with make_client(handler) as client:
+        provider = OpenAICompatProvider(model="test-model", http_client=client)
+        events = [event async for event in provider.stream([Message.user("hi")])]
+
+    done = events[-1].result
+    assert done is not None
+    assert done.usage == Usage(prompt_tokens=5, completion_tokens=2)
+
+
+async def test_stream_respects_caller_stream_options_override() -> None:
+    # Some older OpenAI-compatible servers reject stream_options outright;
+    # callers can disable the field instead of getting a 400.
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(200, content=sse_body([]).encode())
+
+    async with make_client(handler) as client:
+        provider = OpenAICompatProvider(model="test-model", http_client=client)
+        _ = [
+            event
+            async for event in provider.stream(
+                [Message.user("hi")], stream_options={"include_usage": False}
+            )
+        ]
+
+    assert captured[0]["stream_options"] == {"include_usage": False}
+
+
+async def test_stream_maps_mid_stream_disconnects() -> None:
+    async def broken_stream() -> AsyncIterator[bytes]:
+        yield (
+            b'data: {"model": "test-model", '
+            b'"choices": [{"index": 0, "delta": {"content": "He"}}]}\n\n'
+        )
+        raise httpx.ReadError("connection dropped mid-stream")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=broken_stream())
+
+    async with make_client(handler) as client:
+        provider = OpenAICompatProvider(model="test-model", http_client=client)
+        with pytest.raises(ProviderError, match="mid-response"):
+            async for _ in provider.stream([Message.user("hi")]):
+                pass
+
+
 async def test_stream_auth_error_mapped() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(403, json={"error": {"message": "forbidden"}})
@@ -372,6 +496,17 @@ async def test_stream_auth_error_mapped() -> None:
 def test_empty_model_rejected() -> None:
     with pytest.raises(ValueError, match="non-empty"):
         OpenAICompatProvider(model="")
+
+
+async def test_aclose_leaves_injected_clients_usable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": []})
+
+    async with make_client(handler) as client:
+        provider = OpenAICompatProvider(model="test-model", http_client=client)
+        await provider.aclose()
+        # Ownership stays with the caller: the injected client still works.
+        assert (await client.get("/models")).status_code == 200
 
 
 def test_default_base_url() -> None:

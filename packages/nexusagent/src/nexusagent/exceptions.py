@@ -1,6 +1,7 @@
 """Exception hierarchy for the nexusagent runtime.
 
-Two families of failures are deliberately distinguished:
+Two families of failures, kept separate because callers handle them
+differently:
 
 - **Provider failures** (auth, rate limits, connectivity, timeouts): the
   agent loop cannot usefully continue, so these propagate to the caller.
@@ -43,7 +44,12 @@ class ProviderAuthError(ProviderError):
 
 
 class ProviderRateLimitError(ProviderError):
-    """The provider throttled the request (HTTP 429)."""
+    """The provider throttled the request (HTTP 429).
+
+    ``retry_after`` carries the raw ``Retry-After`` header when the provider
+    sent one — either seconds or an HTTP-date. Retrying is the caller's
+    decision; the runtime never blocks on its own.
+    """
 
     def __init__(
         self,
@@ -55,6 +61,16 @@ class ProviderRateLimitError(ProviderError):
     ) -> None:
         super().__init__(message, status_code=status_code, response_body=response_body)
         self.retry_after = retry_after
+
+    @property
+    def retry_after_seconds(self) -> float | None:
+        """``retry_after`` as seconds, when the header was numeric."""
+        if self.retry_after is None:
+            return None
+        try:
+            return float(self.retry_after)
+        except ValueError:
+            return None
 
 
 class ProviderTimeoutError(ProviderError):
