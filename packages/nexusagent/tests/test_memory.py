@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from nexusagent.memory import InMemoryMemory
-from nexusagent.types import Message, Role
+from nexusagent.types import Message, Role, ToolCall
 
 
 async def test_add_and_snapshot() -> None:
@@ -84,6 +84,37 @@ async def test_extend_trims_once_after_bulk_add() -> None:
     await memory.extend([Message.user("u3"), Message.user("u4"), Message.user("u5")])
     snapshot = await memory.messages()
     assert [m.content for m in snapshot] == ["s", "u3", "u4", "u5"]
+
+
+async def test_window_never_splits_a_tool_call_group() -> None:
+    # Dropping the assistant request but keeping its tool result (or vice
+    # versa) produces a history providers reject with a 400.
+    memory = InMemoryMemory(max_messages=4)
+    call = ToolCall(id="c1", name="calc", arguments={"expression": "1+1"})
+    await memory.add(Message.system("sys"))
+    await memory.add(Message.user("hi"))
+    await memory.add(Message.assistant(None, [call]))
+    await memory.add(Message.tool("2", tool_call_id="c1", name="calc"))
+    await memory.add(Message.assistant("the answer is 2"))
+    snapshot = await memory.messages()
+    assert [m.role for m in snapshot] == [Role.SYSTEM, Role.ASSISTANT, Role.TOOL, Role.ASSISTANT]
+    assert snapshot[1].tool_calls[0].id == "c1"
+    assert snapshot[2].tool_call_id == "c1"
+
+
+async def test_window_drops_whole_turns_rather_than_cutting_the_open_group() -> None:
+    memory = InMemoryMemory(max_messages=3)
+    call = ToolCall(id="c1", name="calc", arguments={})
+    await memory.extend(
+        [
+            Message.assistant(None, [call]),
+            Message.tool("2", tool_call_id="c1"),
+            Message.user("next"),
+        ]
+    )
+    await memory.add(Message.user("again"))
+    snapshot = await memory.messages()
+    assert [m.content for m in snapshot] == ["next", "again"]
 
 
 def test_invalid_window_size_rejected() -> None:
