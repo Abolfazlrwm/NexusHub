@@ -36,7 +36,10 @@ All settings are `NEXUS_`-prefixed environment variables:
 
 Provider secrets stay out of the database by default: runs read
 `OPENAI_API_KEY` / `OPENAI_BASE_URL` from the environment unless an agent's
-`provider_config` overrides them.
+`provider_config` overrides them. **An explicit `provider_config` is stored
+in the database**; API responses redact secret-looking values, but that is
+not encryption at rest. Prefer environment variables for provider credentials
+and restrict database files, database accounts, and backups accordingly.
 
 ## Authentication
 
@@ -46,6 +49,10 @@ Bearer API keys: `Authorization: Bearer nx_...`.
   hash is stored.
 - The **first active key** can be created without credentials (bootstrap);
   afterwards, creating more keys requires an authenticated caller.
+- **Bootstrap is a deployment boundary:** keep the API on a private interface
+  or behind an access-controlled network until the first key is created and
+  stored securely. Anyone who can reach an uninitialized gateway can claim
+  that first key.
 - Revoked keys answer `403`; unknown or missing keys answer `401`.
 
 ## Endpoints
