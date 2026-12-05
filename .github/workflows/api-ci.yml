@@ -6,11 +6,13 @@ on:
       - "apps/api/**"
       - "packages/nexusagent/**"
       - ".github/workflows/api-ci.yml"
+      - ".github/workflows/release.yml"
   pull_request:
     paths:
       - "apps/api/**"
       - "packages/nexusagent/**"
       - ".github/workflows/api-ci.yml"
+      - ".github/workflows/release.yml"
 
 jobs:
   test:
@@ -45,3 +47,38 @@ jobs:
       - name: Test (pytest)
         working-directory: apps/api
         run: pytest -q
+
+  distribution:
+    name: Build and smoke-test both wheels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build both distributions
+        run: |
+          python -m pip install --upgrade pip build
+          mkdir -p dist
+          python -m build --outdir dist packages/nexusagent
+          python -m build --outdir dist apps/api
+
+      - name: Install both wheels in a clean environment
+        run: |
+          python -m venv /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install --quiet dist/nexusagent-*.whl dist/nexushub_api-*.whl
+          cd /tmp
+          /tmp/wheel-check/bin/python - <<'PY'
+          import nexusagent
+          import nexushub_api
+          from nexushub_api.main import create_app
+
+          app = create_app()
+          paths = {route.path for route in app.routes}
+          assert "/v1/agents" in paths
+          assert "/v1/runs" in paths
+          print(f"nexusagent wheel OK: {nexusagent.__version__}")
+          print(f"nexushub-api wheel OK: {nexushub_api.__version__}")
+          PY
