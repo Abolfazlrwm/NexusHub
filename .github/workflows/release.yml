@@ -37,7 +37,7 @@ jobs:
           from nexushub_api.main import create_app
 
           app = create_app()
-          paths = {route.path for route in app.routes}
+          paths = set(app.openapi()["paths"])
           assert "/v1/agents" in paths
           assert "/v1/runs" in paths
           print(f"nexusagent wheel OK: {nexusagent.__version__}")
