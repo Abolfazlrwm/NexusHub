@@ -26,11 +26,23 @@ jobs:
           python -m build --outdir dist packages/nexusagent
           python -m build --outdir dist apps/api
 
-      - name: Smoke-test the wheels in a clean venv
+      - name: Smoke-test both wheels in a clean venv
         run: |
           python -m venv /tmp/wheel-check
-          /tmp/wheel-check/bin/pip install --quiet dist/nexusagent-*.whl
-          /tmp/wheel-check/bin/python -c "import nexusagent; print(nexusagent.__version__)"
+          /tmp/wheel-check/bin/pip install --quiet dist/nexusagent-*.whl dist/nexushub_api-*.whl
+          cd /tmp
+          /tmp/wheel-check/bin/python - <<'PY'
+          import nexusagent
+          import nexushub_api
+          from nexushub_api.main import create_app
+
+          app = create_app()
+          paths = {route.path for route in app.routes}
+          assert "/v1/agents" in paths
+          assert "/v1/runs" in paths
+          print(f"nexusagent wheel OK: {nexusagent.__version__}")
+          print(f"nexushub-api wheel OK: {nexushub_api.__version__}")
+          PY
 
       - name: Create the GitHub release
         env:
