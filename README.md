@@ -17,6 +17,7 @@ Powered by the [nexusagent](packages/nexusagent) runtime · the FastAPI gateway 
 <p align="center"><img src="assets/architecture.png" alt="nexushub architecture" width="88%"></p>
 
 [![engine-ci](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/engine-ci.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/engine-ci.yml)
+[![api-ci](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/api-ci.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/api-ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](packages/nexusagent/pyproject.toml)
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
