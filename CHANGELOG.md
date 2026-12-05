@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- The release workflow now installs and imports both built wheels in a clean
+  environment and checks the API gateway routes; API CI runs the same
+  distribution smoke test when either package or the release workflow changes.
+
+### Security
+
+- Document the unauthenticated first-key bootstrap boundary and the fact that
+  explicit per-agent provider credentials are stored in the database (masked
+  in API responses, not encrypted at rest).
 
 ## [0.2.0] - 2026-12-03
 
