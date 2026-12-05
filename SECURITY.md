@@ -7,6 +7,23 @@
 | latest `main` | :white_check_mark: |
 | older releases | :x: |
 
+## Deployment security notes
+
+The API gateway uses high-entropy bearer keys and stores only their SHA-256
+hashes. There is one deliberate bootstrap exception: while no active key
+exists, the first key can be created without authentication. Keep a new
+gateway private or behind an access-controlled network until that key has
+been created and safely stored; otherwise an unintended caller could claim
+the initial credential. Revoke a key promptly if it is exposed.
+
+Provider credentials supplied through environment variables are not stored
+in the database by default. An agent's explicit `provider_config`, however,
+is persisted as JSON; API responses redact secret-looking values, but the
+stored values are not encrypted by that masking. Prefer environment-based
+provider credentials and protect the database, its backups, and any local
+SQLite file. Put internet-facing deployments behind TLS and network-level
+access controls, and apply rate limiting at the gateway or reverse proxy.
+
 ## Reporting a vulnerability
 
 Please do **not** open a public issue for security problems.
