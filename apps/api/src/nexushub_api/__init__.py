@@ -8,6 +8,6 @@ behaviour. Everything the gateway knows about running agents comes from the
 ``nexusagent`` public API — the runtime is never re-implemented here.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = ["__version__"]
