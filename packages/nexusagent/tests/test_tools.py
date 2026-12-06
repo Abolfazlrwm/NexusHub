@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
 import pytest
@@ -148,6 +149,31 @@ class TestCalculatorTool:
     async def test_huge_exponent_blocked(self, calculator: CalculatorTool) -> None:
         with pytest.raises(ToolExecutionError, match="exponent"):
             await calculator.execute(expression="2**99999999")
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "(9**9999)**999",
+            "pow(pow(9, 9999), 999)",
+            "((7**5000)*(7**5000))**3",
+            "(2**10000)*(2**10000)*(2**10000)",
+        ],
+    )
+    async def test_nested_growth_is_rejected_quickly(
+        self, calculator: CalculatorTool, expression: str
+    ) -> None:
+        """Regression: nested powers burned ~20 s of CPU in the event loop."""
+        started = time.perf_counter()
+        with pytest.raises(ToolExecutionError, match="too large"):
+            await calculator.execute(expression=expression)
+        assert time.perf_counter() - started < 1.0
+
+    async def test_large_but_reasonable_results_still_work(
+        self, calculator: CalculatorTool
+    ) -> None:
+        assert await calculator.execute(expression="2**1000") == str(2**1000)
+        assert await calculator.execute(expression="(-3)**3") == "-27"
+        assert await calculator.execute(expression="2**-2") == "0.25"
 
 
 class TestCurrentDateTimeTool:

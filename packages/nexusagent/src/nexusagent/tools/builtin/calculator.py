@@ -19,6 +19,11 @@ from ..base import Tool
 
 _MAX_EXPRESSION_LENGTH = 500
 _MAX_EXPONENT = 10_000
+# Integer results are capped at roughly 6,000 decimal digits. Python's big
+# integers are exact, so without a cap a short expression such as
+# ``(9**9999)**999`` burns many seconds of CPU inside the event loop before
+# the display limit is even reached.
+_MAX_INT_BITS = 20_000
 
 
 def _format_number(value: int | float) -> str:
@@ -128,7 +133,7 @@ class CalculatorTool(Tool):
         if isinstance(node, ast.BinOp):
             left = self._evaluate(node.left)
             right = self._evaluate(node.right)
-            return self._apply_operator(node.op, left, right)
+            return self._check_size(self._apply_operator(node.op, left, right))
 
         if isinstance(node, ast.UnaryOp):
             operand = self._evaluate(node.operand)
@@ -152,7 +157,7 @@ class CalculatorTool(Tool):
                 if len(arguments) != 2:
                     raise ToolExecutionError("pow takes exactly two arguments", tool=self.name)
                 return self._apply_pow(arguments[0], arguments[1])
-            return self._FUNCTIONS[node.func.id](*arguments)
+            return self._check_size(self._FUNCTIONS[node.func.id](*arguments))
 
         if isinstance(node, ast.JoinedStr):
             raise ToolExecutionError(
@@ -189,4 +194,24 @@ class CalculatorTool(Tool):
                 f"exponent magnitude above {_MAX_EXPONENT} is not allowed",
                 tool=self.name,
             )
+        # Estimate the size of an exact integer result *before* computing it.
+        if (
+            isinstance(base, int)
+            and isinstance(exponent, int)
+            and exponent > 0
+            and (abs(base).bit_length() - 1) * exponent > _MAX_INT_BITS
+        ):
+            raise self._too_large()
         return base**exponent
+
+    def _check_size(self, value: int | float) -> int | float:
+        """Reject integer intermediates that grow past the size cap."""
+        if isinstance(value, int) and value.bit_length() > _MAX_INT_BITS:
+            raise self._too_large()
+        return value
+
+    def _too_large(self) -> ToolExecutionError:
+        return ToolExecutionError(
+            "the result is too large to display; simplify the expression",
+            tool=self.name,
+        )
