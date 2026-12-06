@@ -24,7 +24,9 @@ from .settings import Settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    init_db(engine_from_settings(app.state.settings))
+    settings: Settings = app.state.settings
+    if settings.auto_migrate:
+        init_db(engine_from_settings(settings))
     yield
 
 

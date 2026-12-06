@@ -16,9 +16,10 @@ from typing import Any
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, create_engine
 
 from . import models  # noqa: F401  (imported so SQLModel.metadata is populated)
+from .migrate import upgrade_database
 from .settings import Settings
 
 
@@ -51,8 +52,8 @@ def engine_from_settings(settings: Settings) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    """Create all tables that do not exist yet."""
-    SQLModel.metadata.create_all(engine)
+    """Bring the schema to the latest migration (creating it if needed)."""
+    upgrade_database(engine)
 
 
 def open_session(engine: Engine) -> Session:

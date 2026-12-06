@@ -8,6 +8,7 @@ key, audit keys and start the server::
     nexushub-api create-key ops-laptop
     nexushub-api list-keys
     nexushub-api revoke-key <key-id>
+    nexushub-api migrate [--check]
     nexushub-api serve --host 0.0.0.0 --port 8000
 """
 
@@ -22,6 +23,7 @@ from sqlmodel import Session
 from . import __version__, crud
 from .db import engine_from_settings, init_db
 from .errors import ApiError
+from .migrate import current_revision, head_revision, upgrade_database
 from .services import issue_api_key, revoke_api_key
 from .settings import Settings
 
@@ -73,6 +75,24 @@ def _revoke_key(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _migrate(settings: Settings, args: argparse.Namespace) -> int:
+    engine = engine_from_settings(settings)
+    before = current_revision(engine)
+    head = head_revision()
+    if args.check:
+        if before == head:
+            print(f"database is up to date (revision {head})")
+            return 0
+        print(f"database is at {before or 'an unversioned schema'}; latest is {head}")
+        return 1
+    after = upgrade_database(engine)
+    if before == after:
+        print(f"database already up to date (revision {after})")
+    else:
+        print(f"migrated database from {before or 'empty/unversioned'} to {after}")
+    return 0
+
+
 def _serve(_settings: Settings, args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -107,6 +127,14 @@ def build_parser() -> argparse.ArgumentParser:
     revoke = commands.add_parser("revoke-key", help="revoke an api key by id")
     revoke.add_argument("key_id")
     revoke.set_defaults(handler=_revoke_key)
+
+    migrate = commands.add_parser("migrate", help="apply pending database schema migrations")
+    migrate.add_argument(
+        "--check",
+        action="store_true",
+        help="only report; exit 1 if migrations are pending (for CI / deploy gates)",
+    )
+    migrate.set_defaults(handler=_migrate)
 
     serve = commands.add_parser("serve", help="run the gateway with uvicorn")
     serve.add_argument("--host", default="127.0.0.1")

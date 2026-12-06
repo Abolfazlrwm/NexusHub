@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     #: is completely empty. Disable it once the deployment is claimed, or
     #: from the start when keys are minted with ``nexushub-api create-key``.
     allow_key_bootstrap: bool = True
+    #: Apply pending schema migrations at startup. Disable when running
+    #: several workers and migrate once beforehand (``nexushub-api migrate``).
+    auto_migrate: bool = True
     #: Authenticated requests per minute per API key (0 disables).
     rate_limit_per_minute: int = Field(default=600, ge=0)
     #: Run creations (sync or streamed) per minute per API key (0 disables).

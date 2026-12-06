@@ -24,6 +24,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
+  "alembic>=1.13",
   "fastapi>=0.115",
   "nexusagent>=0.2.0,<0.3",
   "pydantic-settings>=2.6",
