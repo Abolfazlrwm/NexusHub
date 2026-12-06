@@ -18,9 +18,10 @@ from sqlmodel import Session
 
 from . import crud
 from .db import engine_from_settings, open_session
-from .errors import ForbiddenError, UnauthorizedError
+from .errors import ForbiddenError, RateLimitedError, UnauthorizedError
 from .models import ApiKey, utcnow
 from .pagination import clamp_pagination
+from .ratelimit import RateLimiter, retry_after_header
 from .security import hash_api_key
 from .settings import Settings
 
@@ -112,9 +113,30 @@ def check_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
     return key
 
 
-def require_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
-    """Dependency form of :func:`check_api_key`."""
-    return check_api_key(credentials, session)
+def _enforce(limiter: RateLimiter | None, key: ApiKey, what: str) -> None:
+    if limiter is None:
+        return
+    wait = limiter.acquire(key.id)
+    if wait is not None:
+        raise RateLimitedError(
+            f"{what} rate limit of {limiter.per_minute}/minute exceeded for this api key",
+            headers={"Retry-After": retry_after_header(wait)},
+        )
+
+
+def require_api_key(
+    request: Request, credentials: CredentialsDep, session: SessionDep
+) -> ApiKey:
+    """Authenticate the caller and charge the per-key request budget."""
+    key = check_api_key(credentials, session)
+    _enforce(getattr(request.app.state, "request_limiter", None), key, "request")
+    return key
 
 
 ApiKeyDep = Annotated[ApiKey, Depends(require_api_key)]
+
+
+def charge_run_budget(request: Request, key: ApiKeyDep) -> ApiKey:
+    """Additionally charge the (smaller) per-key run-creation budget."""
+    _enforce(getattr(request.app.state, "run_limiter", None), key, "run")
+    return key

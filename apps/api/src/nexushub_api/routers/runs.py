@@ -17,7 +17,13 @@ from fastapi.responses import StreamingResponse
 from nexusagent import NexusAgentError
 
 from .. import crud
-from ..deps import PageParams, ProviderFactoryDep, SessionDep, require_api_key
+from ..deps import (
+    PageParams,
+    ProviderFactoryDep,
+    SessionDep,
+    charge_run_budget,
+    require_api_key,
+)
 from ..errors import NotFoundError
 from ..models import Agent, ChatSession, Run
 from ..pagination import Page
@@ -47,7 +53,11 @@ def _resolve_session(
 
 
 @router.post(
-    "/agents/{agent_id}/runs", status_code=status.HTTP_201_CREATED, response_model=RunRead
+    "/agents/{agent_id}/runs",
+    status_code=status.HTTP_201_CREATED,
+    response_model=RunRead,
+    dependencies=[Depends(charge_run_budget)],
+    responses={429: {"description": "Per-key run rate limit exceeded"}},
 )
 async def create_run(
     agent_id: str, data: RunCreate, session: SessionDep, factory: ProviderFactoryDep
@@ -110,7 +120,11 @@ async def create_run(
 @router.post(
     "/agents/{agent_id}/runs/stream",
     response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
+    dependencies=[Depends(charge_run_budget)],
+    responses={
+        200: {"content": {"text/event-stream": {}}},
+        429: {"description": "Per-key run rate limit exceeded"},
+    },
 )
 async def stream_run(
     agent_id: str, data: RunCreate, session: SessionDep, factory: ProviderFactoryDep

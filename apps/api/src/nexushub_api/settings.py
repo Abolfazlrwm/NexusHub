@@ -7,6 +7,7 @@ runs unchanged in dev, docker and production.
 
 from __future__ import annotations
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,3 +28,7 @@ class Settings(BaseSettings):
     #: is completely empty. Disable it once the deployment is claimed, or
     #: from the start when keys are minted with ``nexushub-api create-key``.
     allow_key_bootstrap: bool = True
+    #: Authenticated requests per minute per API key (0 disables).
+    rate_limit_per_minute: int = Field(default=600, ge=0)
+    #: Run creations (sync or streamed) per minute per API key (0 disables).
+    run_rate_limit_per_minute: int = Field(default=60, ge=0)

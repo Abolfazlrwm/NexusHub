@@ -31,13 +31,19 @@ class ApiError(Exception):
     code: str = "invalid_request"
 
     def __init__(
-        self, message: str, *, status_code: int | None = None, code: str | None = None
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        code: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         if status_code is not None:
             self.status_code = status_code
         if code is not None:
             self.code = code
+        self.headers = headers or {}
 
 
 class NotFoundError(ApiError):
@@ -58,6 +64,11 @@ class UnauthorizedError(ApiError):
 class ForbiddenError(ApiError):
     status_code = 403
     code = "forbidden"
+
+
+class RateLimitedError(ApiError):
+    status_code = 429
+    code = "rate_limited"
 
 
 class UpstreamError(ApiError):
@@ -88,7 +99,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
         return JSONResponse(
-            status_code=exc.status_code, content=_envelope(exc.code, str(exc), request)
+            status_code=exc.status_code,
+            content=_envelope(exc.code, str(exc), request),
+            headers=exc.headers or None,
         )
 
     @app.exception_handler(RequestValidationError)

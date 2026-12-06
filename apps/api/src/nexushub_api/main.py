@@ -17,6 +17,7 @@ from . import __version__
 from .db import engine_from_settings, init_db
 from .errors import register_exception_handlers
 from .middleware import RequestContextMiddleware
+from .ratelimit import RateLimiter
 from .routers import agents, api_keys, catalog, health, runs, sessions, stats
 from .settings import Settings
 
@@ -38,6 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.request_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.run_limiter = RateLimiter(settings.run_rate_limit_per_minute)
 
     # Authentication is a bearer header, never a cookie, so credentialed
     # CORS is unnecessary — and with a wildcard origin it would let any
