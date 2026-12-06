@@ -7,7 +7,9 @@ patterns are reviewable in one place. Each helper takes an active
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import delete
 from sqlmodel import Session, col, func, select
@@ -291,7 +293,7 @@ def run_status_counts(
 
 def finished_run_metrics(
     session: Session, *, agent_id: str | None, since: datetime | None
-) -> list[tuple[dict[str, int] | None, datetime | None, datetime | None]]:
+) -> list[tuple[Mapping[str, Any] | None, datetime | None, datetime | None]]:
     """``(usage, started_at, finished_at)`` of finished runs in the window.
 
     Only three small columns are loaded (never inputs, outputs or traces).
