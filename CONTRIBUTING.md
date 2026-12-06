@@ -8,7 +8,8 @@ checklist.
 
 - Python 3.10+ (3.12 recommended)
 - `pip` ≥ 21
-- (later milestones) Node.js 20+ and Docker for the platform apps
+- Docker (optional) to build and run the gateway image
+- (later milestones) Node.js 20+ for the dashboard
 
 ## Setup
 
@@ -48,8 +49,8 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 <optional body: motivation, trade-offs, what changed and why>
 ```
 
-- Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`
-- Scopes: `engine`, `api`, `dashboard`, `rag`, `eval` — or none for repo-wide changes
+- Types: `feat`, `fix`, `security`, `perf`, `refactor`, `test`, `docs`, `style`, `chore`, `ci`
+- Scopes: `engine`, `api`, `deploy`, `dashboard`, `rag`, `eval` — or none for repo-wide changes
 - Keep commits small and self-contained: one logical change per commit
 
 ## Pull requests
@@ -59,6 +60,22 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 - All CI checks (ruff, mypy, pytest on both packages) must pass
 - Update docs / README when behaviour or public APIs change; add a
   CHANGELOG entry under `Unreleased` for user-visible changes
+
+## Database changes
+
+The gateway schema is versioned with Alembic; migrations live in
+`apps/api/src/nexushub_api/migrations/versions/` and ship in the wheel.
+
+1. Change the SQLModel models in `apps/api/src/nexushub_api/models.py`.
+2. Generate a migration against an up-to-date scratch database:
+   `NEXUS_DATABASE_URL=sqlite:///./scratch.db make migration m="add foo"`.
+3. Review it — keep it reversible, never drop user data without an
+   explicit, documented upgrade path — and give it the next sequential id.
+4. `tests/test_migrations.py` fails if the migrated schema and the models
+   disagree, so a forgotten migration cannot reach `main`.
+
+To run the gateway suite against PostgreSQL locally, point
+`NEXUS_TEST_DATABASE_URL` at an empty database (CI does this on every push).
 
 ## Code style
 

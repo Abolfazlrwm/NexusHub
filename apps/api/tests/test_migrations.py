@@ -86,6 +86,30 @@ def test_index_migration_is_reversible(tmp_path):
     assert "ix_runs_status" in _indexes(engine, "runs")
 
 
+def test_autogenerate_renders_portable_types():
+    """Generated migrations use plain SQLAlchemy types, not sqlmodel internals."""
+    import importlib.util
+    from pathlib import Path
+
+    from sqlmodel.sql.sqltypes import AutoString
+
+    import nexushub_api
+
+    env_path = Path(nexushub_api.__file__).parent / "migrations" / "env.py"
+    source = env_path.read_text(encoding="utf-8")
+    from typing import Any, Literal
+
+    from alembic.autogenerate.api import AutogenContext
+
+    namespace: dict = {"Any": Any, "Literal": Literal, "AutogenContext": AutogenContext}
+    # Execute only the pure helper, not the module's run_migrations() call.
+    helper = source[source.index("_PORTABLE_TYPES") : source.index("def _configure")]
+    exec(compile(helper, str(env_path), "exec"), namespace)
+    assert namespace["render_item"]("type", AutoString(), None) == "sa.String()"
+    assert namespace["render_item"]("column", object(), None) is False
+    assert importlib.util.find_spec("alembic") is not None
+
+
 def test_cli_migrate_and_check(tmp_path, capsys):
     url = f"sqlite:///{tmp_path}/cli.db"
     assert main(["--database-url", url, "migrate", "--check"]) == 1

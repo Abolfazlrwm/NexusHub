@@ -1,4 +1,4 @@
-.PHONY: help install install-api test test-api lint lint-all typecheck typecheck-api check check-all run-api
+.PHONY: help install install-api test test-api lint lint-all typecheck typecheck-api check check-all build run-api migrate migration docker-build compose-up
 
 help:  ## Show available tasks
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -39,3 +39,15 @@ build:  ## Build sdists and wheels for both packages into dist/
 
 run-api:  ## Start the gateway locally (http://127.0.0.1:8000)
 	uvicorn nexushub_api.main:app --reload --port 8000
+
+migrate:  ## Apply pending gateway schema migrations (NEXUS_DATABASE_URL)
+	nexushub-api migrate
+
+migration:  ## Autogenerate a gateway migration: make migration m="add foo column"
+	cd apps/api && nexushub-api migrate && alembic revision --autogenerate -m "$(m)"
+
+docker-build:  ## Build the gateway container image
+	docker build -t nexushub-api:local .
+
+compose-up:  ## Start the self-hosted gateway with docker compose
+	docker compose up -d --build
