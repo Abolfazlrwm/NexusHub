@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import delete
 from sqlmodel import Session, col, func, select
 
 from .models import Agent, ApiKey, ChatSession, Message, Run, new_id, utcnow
@@ -54,17 +55,16 @@ def update_agent(session: Session, agent: Agent, data: AgentUpdate) -> Agent:
 
 
 def delete_agent(session: Session, agent: Agent) -> None:
-    """Remove an agent together with its sessions, messages and runs."""
-    for chat_session in list(
-        session.exec(select(ChatSession).where(ChatSession.agent_id == agent.id))
-    ):
-        for message in list(
-            session.exec(select(Message).where(Message.session_id == chat_session.id))
-        ):
-            session.delete(message)
-        session.delete(chat_session)
-    for run in list(session.exec(select(Run).where(Run.agent_id == agent.id))):
-        session.delete(run)
+    """Remove an agent together with its sessions, messages and runs.
+
+    Set-based deletes: a constant number of statements regardless of how
+    many messages and runs the agent accumulated (the previous per-row
+    ORM deletes loaded every message into memory first).
+    """
+    agent_sessions = select(ChatSession.id).where(ChatSession.agent_id == agent.id)
+    session.execute(delete(Run).where(col(Run.agent_id) == agent.id))
+    session.execute(delete(Message).where(col(Message.session_id).in_(agent_sessions)))
+    session.execute(delete(ChatSession).where(col(ChatSession.agent_id) == agent.id))
     session.delete(agent)
 
 
@@ -134,10 +134,8 @@ def list_sessions_for_agent(
 
 def delete_chat_session(session: Session, chat_session: ChatSession) -> None:
     """Remove a session with its messages and the runs that belong to it."""
-    for message in list(session.exec(select(Message).where(Message.session_id == chat_session.id))):
-        session.delete(message)
-    for run in list(session.exec(select(Run).where(Run.session_id == chat_session.id))):
-        session.delete(run)
+    session.execute(delete(Run).where(col(Run.session_id) == chat_session.id))
+    session.execute(delete(Message).where(col(Message.session_id) == chat_session.id))
     session.delete(chat_session)
 
 
@@ -166,12 +164,30 @@ def add_message(
 
 
 def list_messages(session: Session, chat_session_id: str) -> list[Message]:
+    """The full transcript in replay order (used to seed a run)."""
     query = (
         select(Message)
         .where(Message.session_id == chat_session_id)
         .order_by(col(Message.created_at), col(Message.id))
     )
     return list(session.exec(query))
+
+
+def list_messages_page(
+    session: Session, chat_session_id: str, limit: int, offset: int
+) -> tuple[list[Message], int]:
+    """One page of a transcript, windowed in SQL rather than in Python."""
+    count = (
+        select(func.count()).select_from(Message).where(Message.session_id == chat_session_id)
+    )
+    query = (
+        select(Message)
+        .where(Message.session_id == chat_session_id)
+        .order_by(col(Message.created_at), col(Message.id))
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(session.exec(query)), int(session.exec(count).one())
 
 
 # -- runs -----------------------------------------------------------------------

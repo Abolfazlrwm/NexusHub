@@ -8,6 +8,7 @@ database or a fake provider factory without monkey-patching modules.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, Request, Security
@@ -75,11 +76,26 @@ def page_params(
 PageParams = Annotated[tuple[int, int], Depends(page_params)]
 
 
+#: ``last_used_at`` is refreshed at most this often per key. Writing it on
+#: every request turned each authenticated read into a database write
+#: (and, on SQLite, a trip through the single writer lock).
+LAST_USED_RESOLUTION = timedelta(seconds=60)
+
+
+def _needs_touch(last_used_at: datetime | None, now: datetime) -> bool:
+    if last_used_at is None:
+        return True
+    if last_used_at.tzinfo is None:  # SQLite returns naive UTC datetimes
+        last_used_at = last_used_at.replace(tzinfo=timezone.utc)
+    return now - last_used_at >= LAST_USED_RESOLUTION
+
+
 def check_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
     """Validate raw bearer credentials and return the stored key row.
 
     Raises 401 for missing or unknown keys and 403 for revoked ones.
-    Touches ``last_used_at`` so operators can spot dead credentials.
+    Touches ``last_used_at`` (at minute resolution) so operators can spot
+    dead credentials.
     """
     if credentials is None or not credentials.credentials:
         raise UnauthorizedError("missing bearer api key")
@@ -88,9 +104,11 @@ def check_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
         raise UnauthorizedError("invalid api key")
     if key.revoked_at is not None:
         raise ForbiddenError("api key has been revoked")
-    key.last_used_at = utcnow()
-    session.add(key)
-    session.commit()
+    now = utcnow()
+    if _needs_touch(key.last_used_at, now):
+        key.last_used_at = now
+        session.add(key)
+        session.commit()
     return key
 
 

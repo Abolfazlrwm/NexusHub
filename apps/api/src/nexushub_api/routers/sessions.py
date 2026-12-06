@@ -68,11 +68,10 @@ def list_session_messages(
 ) -> Page[MessageRead]:
     chat_session = _get_session_or_404(session, session_id)
     limit, offset = params
-    messages = crud.list_messages(session, chat_session.id)
-    window = messages[offset : offset + limit]
+    messages, total = crud.list_messages_page(session, chat_session.id, limit, offset)
     return Page(
-        items=[MessageRead.model_validate(message) for message in window],
-        total=len(messages),
+        items=[MessageRead.model_validate(message) for message in messages],
+        total=total,
         limit=limit,
         offset=offset,
     )
