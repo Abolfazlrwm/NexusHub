@@ -81,6 +81,11 @@ def find_api_key_by_hash(session: Session, key_hash: str) -> ApiKey | None:
     return session.exec(select(ApiKey).where(ApiKey.key_hash == key_hash)).first()
 
 
+def count_api_keys(session: Session) -> int:
+    """Every key ever issued, revoked ones included."""
+    return int(session.exec(select(func.count()).select_from(ApiKey)).one())
+
+
 def count_active_api_keys(session: Session) -> int:
     query = select(func.count()).select_from(ApiKey).where(col(ApiKey.revoked_at).is_(None))
     return int(session.exec(query).one())

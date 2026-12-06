@@ -31,6 +31,9 @@ dependencies = [
   "uvicorn>=0.30",
 ]
 
+[project.scripts]
+nexushub-api = "nexushub_api.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/Abolfazlrwm/NexusHub"
 Repository = "https://github.com/Abolfazlrwm/NexusHub"

@@ -10,11 +10,14 @@
 ## Deployment security notes
 
 The API gateway uses high-entropy bearer keys and stores only their SHA-256
-hashes. There is one deliberate bootstrap exception: while no active key
-exists, the first key can be created without authentication. Keep a new
-gateway private or behind an access-controlled network until that key has
-been created and safely stored; otherwise an unintended caller could claim
-the initial credential. Revoke a key promptly if it is exposed.
+hashes. There is one deliberate bootstrap exception: while no key has
+ever been issued, the first key can be created without authentication.
+Revoking keys never re-opens this window. To avoid it entirely, mint the
+first key on the server with `nexushub-api create-key <name>` and set
+`NEXUS_ALLOW_KEY_BOOTSTRAP=false`. Otherwise keep a new gateway private or
+behind an access-controlled network until the first key has been created
+and safely stored. Revoke a key promptly if it is exposed (create its
+replacement first: the last active key cannot be revoked over HTTP).
 
 Provider credentials supplied through environment variables are not stored
 in the database by default. An agent's explicit `provider_config`, however,
