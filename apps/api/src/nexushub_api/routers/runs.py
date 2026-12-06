@@ -10,6 +10,7 @@ can always poll for a durable answer instead of retrying blind.
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
@@ -160,10 +161,28 @@ async def stream_run(
 
 @router.get("/runs", response_model=Page[RunRead])
 def list_runs(
-    params: PageParams, session: SessionDep, agent_id: str | None = None
+    params: PageParams,
+    session: SessionDep,
+    agent_id: str | None = None,
+    status: Literal["pending", "running", "completed", "failed"] | None = None,
+    session_id: str | None = None,
+    order: Literal["asc", "desc"] = "asc",
 ) -> Page[RunRead]:
+    """Run history, filterable by agent, status and session.
+
+    ``order=desc`` returns the newest runs first (the usual view for a
+    history page); the default stays oldest-first for compatibility.
+    """
     limit, offset = params
-    runs, total = crud.list_runs(session, agent_id, limit, offset)
+    runs, total = crud.list_runs(
+        session,
+        agent_id,
+        limit,
+        offset,
+        status=status,
+        chat_session_id=session_id,
+        newest_first=order == "desc",
+    )
     return Page(
         items=[RunRead.model_validate(run) for run in runs],
         total=total,

@@ -17,7 +17,7 @@ from . import __version__
 from .db import engine_from_settings, init_db
 from .errors import register_exception_handlers
 from .middleware import RequestContextMiddleware
-from .routers import agents, api_keys, health, runs, sessions
+from .routers import agents, api_keys, catalog, health, runs, sessions, stats
 from .settings import Settings
 
 
@@ -61,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(agents.router, prefix="/v1")
     app.include_router(sessions.router, prefix="/v1")
     app.include_router(runs.router, prefix="/v1")
+    app.include_router(stats.router, prefix="/v1")
+    app.include_router(catalog.router, prefix="/v1")
 
     return app
 

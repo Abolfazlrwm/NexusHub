@@ -249,14 +249,58 @@ def get_run(session: Session, run_id: str) -> Run | None:
 
 
 def list_runs(
-    session: Session, agent_id: str | None, limit: int, offset: int
+    session: Session,
+    agent_id: str | None,
+    limit: int,
+    offset: int,
+    *,
+    status: str | None = None,
+    chat_session_id: str | None = None,
+    newest_first: bool = False,
 ) -> tuple[list[Run], int]:
-    base = select(Run)
-    count = select(func.count()).select_from(Run)
+    conditions = []
     if agent_id is not None:
-        base = base.where(Run.agent_id == agent_id)
-        count = count.where(Run.agent_id == agent_id)
+        conditions.append(col(Run.agent_id) == agent_id)
+    if status is not None:
+        conditions.append(col(Run.status) == status)
+    if chat_session_id is not None:
+        conditions.append(col(Run.session_id) == chat_session_id)
+    count = select(func.count()).select_from(Run).where(*conditions)
     total = session.exec(count).one()
-    query = base.order_by(col(Run.created_at)).offset(offset).limit(limit)
+    ordering = (
+        (col(Run.created_at).desc(), col(Run.id).desc())
+        if newest_first
+        else (col(Run.created_at), col(Run.id))
+    )
+    query = select(Run).where(*conditions).order_by(*ordering).offset(offset).limit(limit)
     items = list(session.exec(query))
     return items, int(total)
+
+
+def run_status_counts(
+    session: Session, *, agent_id: str | None, since: datetime | None
+) -> dict[str, int]:
+    """Number of runs per status inside the window."""
+    query = select(Run.status, func.count()).group_by(col(Run.status))
+    if agent_id is not None:
+        query = query.where(col(Run.agent_id) == agent_id)
+    if since is not None:
+        query = query.where(col(Run.created_at) >= since)
+    return {status: int(count) for status, count in session.exec(query)}
+
+
+def finished_run_metrics(
+    session: Session, *, agent_id: str | None, since: datetime | None
+) -> list[tuple[dict[str, int] | None, datetime | None, datetime | None]]:
+    """``(usage, started_at, finished_at)`` of finished runs in the window.
+
+    Only three small columns are loaded (never inputs, outputs or traces).
+    """
+    query = select(Run.usage, Run.started_at, Run.finished_at).where(
+        col(Run.status).in_(("completed", "failed"))
+    )
+    if agent_id is not None:
+        query = query.where(col(Run.agent_id) == agent_id)
+    if since is not None:
+        query = query.where(col(Run.created_at) >= since)
+    return [(usage, started, finished) for usage, started, finished in session.exec(query)]
