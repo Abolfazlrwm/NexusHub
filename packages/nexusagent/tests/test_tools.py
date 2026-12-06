@@ -186,6 +186,13 @@ class TestCurrentDateTimeTool:
         parsed = datetime.fromisoformat(result)
         assert parsed.utcoffset().total_seconds() == 0
 
+    @pytest.mark.parametrize("name", ["UTC", "utc", "Etc/UTC", " UTC "])
+    async def test_utc_spellings_need_no_tz_database(
+        self, clock: CurrentDateTimeTool, name: str
+    ) -> None:
+        parsed = datetime.fromisoformat(await clock.execute(timezone=name))
+        assert parsed.utcoffset().total_seconds() == 0
+
     async def test_tehran_timezone(self, clock: CurrentDateTimeTool) -> None:
         result = await clock.execute(timezone="Asia/Tehran")
         parsed = datetime.fromisoformat(result)
