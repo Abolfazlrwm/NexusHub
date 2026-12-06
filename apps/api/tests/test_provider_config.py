@@ -32,6 +32,8 @@ def stored_config(settings, agent_id):
         ({"provider_config": {"base_url": "https://u:p@example.com/v1"}}, "credentials"),
         ({"provider_config": {"api_key": 12345}}, "api_key"),
         ({"provider_config": {"default_headers": {"X": 1}}}, "default_headers"),
+        ({"provider_config": {"max_retries": 99}}, "max_retries"),
+        ({"provider_config": {"max_retries": "3"}}, "max_retries"),
         ({"provider_config": {"blob": "x" * 20_000}}, "limit"),
     ],
 )
@@ -150,6 +152,11 @@ class TestCredentialScoping:
             provider_config={"base_url": "https://other.example/v1", "api_key": "sk-agent"},
         )
         assert provider_kwargs(row)["api_key"] == "sk-agent"
+
+    def test_max_retries_is_forwarded(self):
+        row = AgentRow(name="a", provider_config={"max_retries": 0})
+        assert provider_kwargs(row)["max_retries"] == 0
+        assert "max_retries" not in provider_kwargs(AgentRow(name="b"))
 
     def test_base_url_omitted_when_not_configured(self, monkeypatch):
         monkeypatch.delenv("OPENAI_BASE_URL", raising=False)

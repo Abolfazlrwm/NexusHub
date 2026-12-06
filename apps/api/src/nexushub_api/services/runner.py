@@ -49,8 +49,8 @@ def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     Explicit ``provider_config`` wins over environment variables
     (``OPENAI_API_KEY``, ``OPENAI_BASE_URL``) so operators can keep secrets
     out of the database while still configuring agents per deployment.
-    ``timeout`` (seconds) and ``default_headers`` are forwarded to the
-    provider client when present.
+    ``timeout`` (seconds), ``max_retries`` and ``default_headers`` are
+    forwarded to the provider client when present.
 
     The operator's ``OPENAI_API_KEY`` is only ever sent to the endpoint it
     belongs to: the environment's ``OPENAI_BASE_URL`` (or the engine default
@@ -73,6 +73,8 @@ def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     timeout = cfg.get("timeout")
     if timeout:
         kwargs["timeout"] = float(timeout)
+    if cfg.get("max_retries") is not None:
+        kwargs["max_retries"] = int(cfg["max_retries"])
     headers = cfg.get("default_headers")
     if headers:
         kwargs["default_headers"] = {str(k): str(v) for k, v in dict(headers).items()}

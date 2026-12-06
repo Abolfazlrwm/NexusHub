@@ -25,7 +25,7 @@ classifiers = [
 ]
 dependencies = [
   "fastapi>=0.115",
-  "nexusagent>=0.1.1,<0.2",
+  "nexusagent>=0.2.0,<0.3",
   "pydantic-settings>=2.6",
   "sqlmodel>=0.0.22",
   "uvicorn>=0.30",

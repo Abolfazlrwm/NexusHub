@@ -119,6 +119,10 @@ def validate_provider_config(cfg: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(
                 f"provider_config.timeout must be in (0, {MAX_TIMEOUT_SECONDS:g}] seconds"
             )
+    if cfg.get("max_retries") is not None:
+        retries = cfg["max_retries"]
+        if isinstance(retries, bool) or not isinstance(retries, int) or not 0 <= retries <= 10:
+            raise ValueError("provider_config.max_retries must be an integer between 0 and 10")
     headers = cfg.get("default_headers")
     headers_valid = headers is None or (
         isinstance(headers, dict)
