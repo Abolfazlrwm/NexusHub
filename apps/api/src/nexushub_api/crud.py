@@ -12,6 +12,7 @@ from datetime import datetime
 from sqlmodel import Session, col, func, select
 
 from .models import Agent, ApiKey, ChatSession, Message, Run, new_id, utcnow
+from .provider_config import restore_masked
 from .schemas import AgentCreate, AgentUpdate, SessionCreate
 
 # -- agents ---------------------------------------------------------------------
@@ -41,6 +42,10 @@ def list_agents(session: Session, limit: int, offset: int) -> tuple[list[Agent],
 
 def update_agent(session: Session, agent: Agent, data: AgentUpdate) -> Agent:
     for field, value in data.model_dump(exclude_unset=True).items():
+        if field == "provider_config":
+            # A read-modify-write client echoes the masked secrets back;
+            # keep the stored values instead of storing the masks.
+            value = restore_masked(value or {}, agent.provider_config)
         setattr(agent, field, value)
     agent.updated_at = utcnow()
     session.add(agent)

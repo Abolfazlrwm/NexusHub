@@ -11,13 +11,16 @@ gateway replays the full transcript and lets the engine append to it.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from typing import Any
 
 from nexusagent import (
+    DEFAULT_BASE_URL,
     Agent,
     AgentConfig,
     AgentRunResult,
+    ConfigurationError,
     InMemoryMemory,
     Role,
     ToolCall,
@@ -36,6 +39,10 @@ from ..models import ChatSession
 from ..models import Message as StoredMessage
 
 
+def _normalize_url(url: str) -> str:
+    return url.strip().rstrip("/").lower()
+
+
 def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     """Resolve provider construction settings for a stored agent.
 
@@ -44,13 +51,23 @@ def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     out of the database while still configuring agents per deployment.
     ``timeout`` (seconds) and ``default_headers`` are forwarded to the
     provider client when present.
+
+    The operator's ``OPENAI_API_KEY`` is only ever sent to the endpoint it
+    belongs to: the environment's ``OPENAI_BASE_URL`` (or the engine default
+    when that is unset). An agent that points ``base_url`` somewhere else
+    must carry its own ``api_key`` — otherwise any API caller could
+    exfiltrate the operator's provider credential to a host they control.
     """
     cfg = dict(agent_row.provider_config or {})
     kwargs: dict[str, Any] = {"model": agent_row.model}
-    base_url = cfg.get("base_url") or os.getenv("OPENAI_BASE_URL")
-    if base_url:
-        kwargs["base_url"] = base_url
-    api_key = cfg.get("api_key") or os.getenv("OPENAI_API_KEY")
+    configured_base_url = cfg.get("base_url") or os.getenv("OPENAI_BASE_URL")
+    if configured_base_url:
+        kwargs["base_url"] = configured_base_url
+    env_base_url = os.getenv("OPENAI_BASE_URL") or DEFAULT_BASE_URL
+    effective_base_url = configured_base_url or DEFAULT_BASE_URL
+    api_key = cfg.get("api_key")
+    if not api_key and _normalize_url(effective_base_url) == _normalize_url(env_base_url):
+        api_key = os.getenv("OPENAI_API_KEY")
     if api_key:
         kwargs["api_key"] = api_key
     timeout = cfg.get("timeout")
@@ -70,7 +87,12 @@ def build_engine_agent(agent_row: AgentRow, provider_factory: ProviderFactory) -
         temperature=agent_row.temperature,
         max_iterations=agent_row.max_iterations,
     )
-    provider = provider_factory(agent_row.provider, **provider_kwargs(agent_row))
+    try:
+        provider = provider_factory(agent_row.provider, **provider_kwargs(agent_row))
+    except (TypeError, ValueError) as exc:
+        # Rows written before provider_config validation existed can still
+        # hold unusable values; fail the run cleanly instead of crashing.
+        raise ConfigurationError(f"invalid provider configuration: {exc}") from exc
     tools = register_builtin_tools(ToolRegistry())
     return Agent(provider=provider, config=config, tools=tools, memory=InMemoryMemory())
 
@@ -109,6 +131,18 @@ def prepare_agent_run(
     if chat_session is not None:
         prior = stored_to_engine(crud.list_messages(session, chat_session.id))
     return engine_agent, prior
+
+
+async def close_provider(engine_agent: Agent) -> None:
+    """Release the provider's HTTP client after a run.
+
+    Providers are built per run, and the OpenAI-compatible one owns an
+    ``httpx.AsyncClient``; without this every run leaked a connection pool.
+    """
+    aclose = getattr(engine_agent.provider, "aclose", None)
+    if aclose is not None:
+        with contextlib.suppress(Exception):
+            await aclose()
 
 
 async def seed_memory(engine_agent: Agent, prior: list[EngineMessage]) -> None:
@@ -165,6 +199,9 @@ async def execute_run(
     engine_agent, prior = prepare_agent_run(
         session, agent_row=agent_row, chat_session=chat_session, provider_factory=provider_factory
     )
-    await seed_memory(engine_agent, prior)
-    result = await engine_agent.run(text)
+    try:
+        await seed_memory(engine_agent, prior)
+        result = await engine_agent.run(text)
+    finally:
+        await close_provider(engine_agent)
     return result, prior

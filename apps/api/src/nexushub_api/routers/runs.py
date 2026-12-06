@@ -78,6 +78,13 @@ async def create_run(
         session.commit()
         session.refresh(run)
         return run
+    except Exception as exc:
+        # Never leave a run stuck in "running": record the failure, then
+        # let the error envelope answer 500.
+        session.rollback()
+        crud.mark_run_finished(session, run, error=f"internal error: {type(exc).__name__}")
+        session.commit()
+        raise
 
     if chat_session is not None:
         persist_new_messages(
