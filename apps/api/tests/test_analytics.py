@@ -12,7 +12,6 @@ from nexushub_api.db import engine_from_settings
 from nexushub_api.models import Agent as AgentRow
 from nexushub_api.services.stats import percentile
 
-
 # -- catalog ---------------------------------------------------------------------------
 
 
