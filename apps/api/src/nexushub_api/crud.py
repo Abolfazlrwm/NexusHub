@@ -7,11 +7,15 @@ patterns are reviewable in one place. Each helper takes an active
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
+from typing import Any
 
+from sqlalchemy import delete
 from sqlmodel import Session, col, func, select
 
 from .models import Agent, ApiKey, ChatSession, Message, Run, new_id, utcnow
+from .provider_config import restore_masked
 from .schemas import AgentCreate, AgentUpdate, SessionCreate
 
 # -- agents ---------------------------------------------------------------------
@@ -41,6 +45,10 @@ def list_agents(session: Session, limit: int, offset: int) -> tuple[list[Agent],
 
 def update_agent(session: Session, agent: Agent, data: AgentUpdate) -> Agent:
     for field, value in data.model_dump(exclude_unset=True).items():
+        if field == "provider_config":
+            # A read-modify-write client echoes the masked secrets back;
+            # keep the stored values instead of storing the masks.
+            value = restore_masked(value or {}, agent.provider_config)
         setattr(agent, field, value)
     agent.updated_at = utcnow()
     session.add(agent)
@@ -49,17 +57,16 @@ def update_agent(session: Session, agent: Agent, data: AgentUpdate) -> Agent:
 
 
 def delete_agent(session: Session, agent: Agent) -> None:
-    """Remove an agent together with its sessions, messages and runs."""
-    for chat_session in list(
-        session.exec(select(ChatSession).where(ChatSession.agent_id == agent.id))
-    ):
-        for message in list(
-            session.exec(select(Message).where(Message.session_id == chat_session.id))
-        ):
-            session.delete(message)
-        session.delete(chat_session)
-    for run in list(session.exec(select(Run).where(Run.agent_id == agent.id))):
-        session.delete(run)
+    """Remove an agent together with its sessions, messages and runs.
+
+    Set-based deletes: a constant number of statements regardless of how
+    many messages and runs the agent accumulated (the previous per-row
+    ORM deletes loaded every message into memory first).
+    """
+    agent_sessions = select(ChatSession.id).where(ChatSession.agent_id == agent.id)
+    session.execute(delete(Run).where(col(Run.agent_id) == agent.id))
+    session.execute(delete(Message).where(col(Message.session_id).in_(agent_sessions)))
+    session.execute(delete(ChatSession).where(col(ChatSession.agent_id) == agent.id))
     session.delete(agent)
 
 
@@ -79,6 +86,11 @@ def get_api_key(session: Session, key_id: str) -> ApiKey | None:
 
 def find_api_key_by_hash(session: Session, key_hash: str) -> ApiKey | None:
     return session.exec(select(ApiKey).where(ApiKey.key_hash == key_hash)).first()
+
+
+def count_api_keys(session: Session) -> int:
+    """Every key ever issued, revoked ones included."""
+    return int(session.exec(select(func.count()).select_from(ApiKey)).one())
 
 
 def count_active_api_keys(session: Session) -> int:
@@ -124,10 +136,8 @@ def list_sessions_for_agent(
 
 def delete_chat_session(session: Session, chat_session: ChatSession) -> None:
     """Remove a session with its messages and the runs that belong to it."""
-    for message in list(session.exec(select(Message).where(Message.session_id == chat_session.id))):
-        session.delete(message)
-    for run in list(session.exec(select(Run).where(Run.session_id == chat_session.id))):
-        session.delete(run)
+    session.execute(delete(Run).where(col(Run.session_id) == chat_session.id))
+    session.execute(delete(Message).where(col(Message.session_id) == chat_session.id))
     session.delete(chat_session)
 
 
@@ -156,12 +166,30 @@ def add_message(
 
 
 def list_messages(session: Session, chat_session_id: str) -> list[Message]:
+    """The full transcript in replay order (used to seed a run)."""
     query = (
         select(Message)
         .where(Message.session_id == chat_session_id)
         .order_by(col(Message.created_at), col(Message.id))
     )
     return list(session.exec(query))
+
+
+def list_messages_page(
+    session: Session, chat_session_id: str, limit: int, offset: int
+) -> tuple[list[Message], int]:
+    """One page of a transcript, windowed in SQL rather than in Python."""
+    count = (
+        select(func.count()).select_from(Message).where(Message.session_id == chat_session_id)
+    )
+    query = (
+        select(Message)
+        .where(Message.session_id == chat_session_id)
+        .order_by(col(Message.created_at), col(Message.id))
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(session.exec(query)), int(session.exec(count).one())
 
 
 # -- runs -----------------------------------------------------------------------
@@ -223,14 +251,58 @@ def get_run(session: Session, run_id: str) -> Run | None:
 
 
 def list_runs(
-    session: Session, agent_id: str | None, limit: int, offset: int
+    session: Session,
+    agent_id: str | None,
+    limit: int,
+    offset: int,
+    *,
+    status: str | None = None,
+    chat_session_id: str | None = None,
+    newest_first: bool = False,
 ) -> tuple[list[Run], int]:
-    base = select(Run)
-    count = select(func.count()).select_from(Run)
+    conditions = []
     if agent_id is not None:
-        base = base.where(Run.agent_id == agent_id)
-        count = count.where(Run.agent_id == agent_id)
+        conditions.append(col(Run.agent_id) == agent_id)
+    if status is not None:
+        conditions.append(col(Run.status) == status)
+    if chat_session_id is not None:
+        conditions.append(col(Run.session_id) == chat_session_id)
+    count = select(func.count()).select_from(Run).where(*conditions)
     total = session.exec(count).one()
-    query = base.order_by(col(Run.created_at)).offset(offset).limit(limit)
+    ordering = (
+        (col(Run.created_at).desc(), col(Run.id).desc())
+        if newest_first
+        else (col(Run.created_at), col(Run.id))
+    )
+    query = select(Run).where(*conditions).order_by(*ordering).offset(offset).limit(limit)
     items = list(session.exec(query))
     return items, int(total)
+
+
+def run_status_counts(
+    session: Session, *, agent_id: str | None, since: datetime | None
+) -> dict[str, int]:
+    """Number of runs per status inside the window."""
+    query = select(Run.status, func.count()).group_by(col(Run.status))
+    if agent_id is not None:
+        query = query.where(col(Run.agent_id) == agent_id)
+    if since is not None:
+        query = query.where(col(Run.created_at) >= since)
+    return {status: int(count) for status, count in session.exec(query)}
+
+
+def finished_run_metrics(
+    session: Session, *, agent_id: str | None, since: datetime | None
+) -> list[tuple[Mapping[str, Any] | None, datetime | None, datetime | None]]:
+    """``(usage, started_at, finished_at)`` of finished runs in the window.
+
+    Only three small columns are loaded (never inputs, outputs or traces).
+    """
+    query = select(Run.usage, Run.started_at, Run.finished_at).where(
+        col(Run.status).in_(("completed", "failed"))
+    )
+    if agent_id is not None:
+        query = query.where(col(Run.agent_id) == agent_id)
+    if since is not None:
+        query = query.where(col(Run.created_at) >= since)
+    return [(usage, started, finished) for usage, started, finished in session.exec(query)]

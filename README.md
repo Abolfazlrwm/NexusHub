@@ -1,7 +1,7 @@
 > [!WARNING]
 > **Status: Alpha — under active development, not production-ready.**
-> **Shipped on `main`:** the `nexusagent` runtime (tool calling, memory, streaming, tracing) · built-in tools · FastAPI gateway (agent CRUD, SSE chat, API-key auth) · runs & per-step traces.
-> **Roadmap — does not exist on `main` yet:** RAG pipeline (pgvector) · Redis + arq job queue · eval engine · Next.js dashboard · docker-compose self-hosting.
+> **Shipped on `main`:** the `nexusagent` runtime (tool calling, memory, streaming, tracing, provider retries) · built-in tools · FastAPI gateway (agent CRUD, SSE chat, API-key auth, rate limits, run analytics) · runs & per-step traces · versioned schema migrations · Docker image + docker compose for the gateway (SQLite or PostgreSQL).
+> **Roadmap — does not exist on `main` yet:** RAG pipeline (pgvector) · Redis + arq job queue · eval engine · Next.js dashboard.
 > The architecture diagram below shows the *target* platform; every unchecked box in [Status & roadmap](#status--roadmap) is not implemented yet. Do not deploy this as a finished product.
 
 <div align="center">
@@ -36,7 +36,7 @@ It is built on one core idea: **you cannot ship an agent you cannot measure.** E
 
 | Common pain | NexusHub answer |
 | --- | --- |
-| Cloud agent platforms send your data outside the company | Self-hosted by design — everything runs on your own server; one-command docker compose is on the roadmap |
+| Cloud agent platforms send your data outside the company | Self-hosted by design — everything runs on your own server; `docker compose up` starts the gateway today |
 | Most open-source agent tools have no eval story | Tracing-first runtime today — synchronous runs store the full per-step trace; streamed runs record tool steps and usage — and the eval engine is the next milestone |
 | One tool for RAG, another for eval, another for tracing | One platform on one runtime: traces and observability today, RAG and evals landing on the same core |
 
@@ -88,7 +88,9 @@ NexusHub/
 │   ├── api/             # FastAPI gateway   (shipped)
 │   └── dashboard/       # Next.js dashboard  (upcoming milestone)
 ├── docs/                # Architecture and design documents
-├── docker-compose.yml   # One-command self-hosting (upcoming milestone)
+├── deploy/              # Container entrypoint
+├── Dockerfile           # Gateway image (non-root, healthchecked)
+├── docker-compose.yml   # One-command self-hosting of the gateway (+ docker-compose.postgres.yml)
 └── Makefile             # Dev tasks (lint / typecheck / test)
 ```
 
@@ -103,12 +105,35 @@ NexusHub is under active development. Work lands on feature branches and is merg
 - [x] **nexusagent runtime** — types, tool calling, memory, streaming, tracing
 - [x] **Built-in tools** — calculator, datetime, uuid
 - [x] **FastAPI gateway** — agent CRUD, chat with SSE streaming, API-key auth
-- [x] **Runs & traces** — full run history; synchronous runs store the per-step model/tool trace, streamed runs record tool steps and usage
+- [x] **Runs & traces** — full run history; synchronous and streamed runs store the complete per-step model/tool trace
+- [x] **Run analytics** — `/v1/stats`: outcomes, error rate, tokens, latency p50/p95
+- [x] **Production hardening** — Alembic migrations, per-key rate limits, provider retries, request ids, readiness probe, operator CLI
+- [x] **Self-hosting the gateway** — Docker image and docker compose (SQLite or PostgreSQL)
 - [ ] **RAG pipeline** — document ingestion, embeddings, pgvector retrieval
 - [ ] **Job queue** — Redis + arq async workers
 - [ ] **Eval engine** — YAML datasets, parallel runs, scoring, comparison
 - [ ] **Next.js dashboard** — agent builder, playground, trace viewer, eval reports
-- [ ] **One-command self-hosting** — docker compose
+- [ ] **Full-stack compose** — worker, pgvector and dashboard join the compose file as they land
+
+## Getting started — self-host the gateway
+
+```bash
+git clone https://github.com/Abolfazlrwm/NexusHub.git
+cd NexusHub
+docker compose up -d --build                        # gateway on http://localhost:8000
+docker compose exec api nexushub-api create-key admin  # prints your API key once
+```
+
+```bash
+export NX_KEY=nx_...                                # the key printed above
+curl -s -X POST localhost:8000/v1/agents -H "Authorization: Bearer $NX_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "helper", "model": "gpt-4o-mini", "system_prompt": "Be precise."}'
+```
+
+Set `OPENAI_API_KEY` (and optionally `OPENAI_BASE_URL` for OpenRouter, vLLM or
+Ollama) in a `.env` file next to `docker-compose.yml`. PostgreSQL, every setting
+and the full endpoint list are in the [gateway README](apps/api/README.md).
 
 ## Getting started — the engine
 

@@ -5,14 +5,29 @@ on:
     paths:
       - "apps/api/**"
       - "packages/nexusagent/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "deploy/**"
+      - "docker-compose*.yml"
       - ".github/workflows/api-ci.yml"
       - ".github/workflows/release.yml"
   pull_request:
     paths:
       - "apps/api/**"
       - "packages/nexusagent/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "deploy/**"
+      - "docker-compose*.yml"
       - ".github/workflows/api-ci.yml"
       - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -79,6 +94,97 @@ jobs:
           paths = set(app.openapi()["paths"])
           assert "/v1/agents" in paths
           assert "/v1/runs" in paths
+          from nexushub_api.migrate import head_revision
+          assert head_revision() == "0002", head_revision()  # migrations shipped
           print(f"nexusagent wheel OK: {nexusagent.__version__}")
           print(f"nexushub-api wheel OK: {nexushub_api.__version__}")
           PY
+
+  postgres:
+    name: Test suite on PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus
+          POSTGRES_DB: nexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus -d nexus_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      NEXUS_TEST_DATABASE_URL: postgresql+psycopg://nexus:nexus@localhost:5432/nexus_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install engine and gateway with the Postgres driver
+        run: |
+          pip install -e "packages/nexusagent[dev]"
+          pip install -e "apps/api[dev,postgres]"
+
+      - name: Test (pytest against PostgreSQL)
+        working-directory: apps/api
+        run: pytest -q
+
+  docker:
+    name: Build and smoke-test the container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -t nexushub-api:ci .
+
+      - name: Smoke-test the image (SQLite)
+        run: |
+          set -euo pipefail
+          wait_ready() {
+            for _ in $(seq 1 45); do
+              curl -fsS http://127.0.0.1:8000/readyz >/dev/null 2>&1 && return 0
+              sleep 2
+            done
+            docker logs nx; return 1
+          }
+          docker run -d --name nx -p 8000:8000 nexushub-api:ci
+          wait_ready
+          test "$(docker exec nx id -u)" = "10001"
+          # The HTTP bootstrap is open on an empty DB; the CLI path is the one we test.
+          KEY="$(docker exec nx nexushub-api create-key ci 2>/dev/null)"
+          curl -fsS -H "Authorization: Bearer ${KEY}" http://127.0.0.1:8000/v1/tools | grep -q calculator
+          curl -fsS -H "Authorization: Bearer ${KEY}" -H "Content-Type: application/json" \
+            -d '{"name": "smoke"}' http://127.0.0.1:8000/v1/agents | grep -q '"name":"smoke"'
+          docker exec nx nexushub-api migrate --check
+          # Data lives on the /data volume and survives a restart.
+          docker restart nx
+          wait_ready
+          curl -fsS -H "Authorization: Bearer ${KEY}" http://127.0.0.1:8000/v1/agents | grep -q smoke
+          for _ in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' nx)" = "healthy" ] && break
+            sleep 2
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' nx)" = "healthy"
+          docker rm -f nx
+
+      - name: Smoke-test docker compose with PostgreSQL
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        run: |
+          set -euo pipefail
+          compose="docker compose -f docker-compose.yml -f docker-compose.postgres.yml"
+          $compose up -d --build --wait
+          KEY="$($compose exec -T api nexushub-api create-key ci 2>/dev/null)"
+          curl -fsS -H "Authorization: Bearer ${KEY}" -H "Content-Type: application/json" \
+            -d '{"name": "pg-smoke"}' http://127.0.0.1:8000/v1/agents | grep -q pg-smoke
+          curl -fsS -H "Authorization: Bearer ${KEY}" http://127.0.0.1:8000/v1/stats | grep -q '"total":0'
+          $compose exec -T api nexushub-api migrate --check
+          $compose down -v

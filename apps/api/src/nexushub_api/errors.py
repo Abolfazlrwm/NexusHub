@@ -14,10 +14,14 @@ internals in production.
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from nexusagent import ConfigurationError, NexusAgentError
+
+logger = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
@@ -27,13 +31,19 @@ class ApiError(Exception):
     code: str = "invalid_request"
 
     def __init__(
-        self, message: str, *, status_code: int | None = None, code: str | None = None
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        code: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         if status_code is not None:
             self.status_code = status_code
         if code is not None:
             self.code = code
+        self.headers = headers or {}
 
 
 class NotFoundError(ApiError):
@@ -56,13 +66,23 @@ class ForbiddenError(ApiError):
     code = "forbidden"
 
 
+class RateLimitedError(ApiError):
+    status_code = 429
+    code = "rate_limited"
+
+
 class UpstreamError(ApiError):
     status_code = 502
     code = "upstream_error"
 
 
-def _envelope(code: str, message: str) -> dict[str, dict[str, str]]:
-    return {"error": {"code": code, "message": message}}
+def _envelope(code: str, message: str, request: Request | None = None) -> dict[str, dict[str, str]]:
+    error = {"code": code, "message": message}
+    request_id = getattr(request.state, "request_id", None) if request is not None else None
+    if request_id:
+        # Lets an operator find the matching access-log line for a report.
+        error["request_id"] = request_id
+    return {"error": error}
 
 
 def _describe_validation_error(exc: RequestValidationError) -> str:
@@ -78,7 +98,11 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content=_envelope(exc.code, str(exc)))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_envelope(exc.code, str(exc), request),
+            headers=exc.headers or None,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
@@ -87,22 +111,24 @@ def register_exception_handlers(app: FastAPI) -> None:
         # FastAPI's default 422 body is a bare ``detail`` list; route it
         # through the envelope like every other failure.
         return JSONResponse(
-            status_code=422, content=_envelope("validation_error", _describe_validation_error(exc))
+            status_code=422,
+            content=_envelope("validation_error", _describe_validation_error(exc), request),
         )
 
     @app.exception_handler(ConfigurationError)
     async def handle_configuration_error(request: Request, exc: ConfigurationError) -> JSONResponse:
         # A bad provider name or model setting is a deployment problem, not
         # something the caller can fix — answer 500, not 4xx.
-        return JSONResponse(status_code=500, content=_envelope("config_error", str(exc)))
+        return JSONResponse(status_code=500, content=_envelope("config_error", str(exc), request))
 
     @app.exception_handler(NexusAgentError)
     async def handle_engine_error(request: Request, exc: NexusAgentError) -> JSONResponse:
-        return JSONResponse(status_code=502, content=_envelope("upstream_error", str(exc)))
+        return JSONResponse(status_code=502, content=_envelope("upstream_error", str(exc), request))
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         settings = getattr(request.app.state, "settings", None)
         debug = bool(settings and settings.debug)
         message = f"{type(exc).__name__}: {exc}" if debug else "internal server error"
-        return JSONResponse(status_code=500, content=_envelope("internal_error", message))
+        logger.exception("unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content=_envelope("internal_error", message, request))

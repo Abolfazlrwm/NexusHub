@@ -27,16 +27,23 @@
 
   <h1>API reference</h1>
   <p class="lead">The HTTP surface of <code>nexushub_api</code> as of
-  <strong>v0.2.0</strong>. The live OpenAPI schema is served by the gateway
+  <strong>v0.3.0</strong>. The live OpenAPI schema is served by the gateway
   itself at <code>/docs</code> (Swagger UI) and <code>/openapi.json</code>.</p>
 
   <h2>Authentication</h2>
-  <p>Every route below <code>/healthz</code> and <code>/version</code>
-  requires <code>Authorization: Bearer &lt;key&gt;</code>. Keys are created
-  via <code>POST /api-keys</code>: while the database holds zero active
-  keys the call is open (the bootstrap), afterwards it needs an existing
-  key. The plaintext key is returned once; storage keeps only a SHA-256
-  hash and an identifying prefix (<code>nx_</code> + 8 characters).</p>
+  <p>Every route under <code>/v1</code> requires
+  <code>Authorization: Bearer &lt;key&gt;</code>. The first key can be
+  created via <code>POST /v1/api-keys</code> without credentials only while
+  no key has ever been issued (and <code>NEXUS_ALLOW_KEY_BOOTSTRAP</code> is
+  on); revoking keys never re-opens that window. Operators can mint keys on
+  the server instead with <code>nexushub-api create-key NAME</code>. The
+  plaintext key is returned once; storage keeps only a SHA-256 hash and an
+  identifying prefix (<code>nx_</code> + 8 characters).</p>
+
+  <p>Each key has two token-bucket budgets: all authenticated requests
+  (<code>NEXUS_RATE_LIMIT_PER_MINUTE</code>, default 600) and run creation
+  (<code>NEXUS_RUN_RATE_LIMIT_PER_MINUTE</code>, default 60). Exceeding one
+  answers <code>429 rate_limited</code> with <code>Retry-After</code>.</p>
 
   <h2>Endpoints</h2>
 
@@ -45,7 +52,11 @@
     <table>
       <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/healthz</code></td><td>open</td><td>Liveness probe</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/version</code></td><td>open</td><td>Gateway and runtime versions</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/readyz</code></td><td>open</td><td>Readiness: database reachable, else <code>503</code></td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/version</code></td><td>open</td><td>Gateway version</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/providers</code></td><td>key</td><td>Provider names accepted in <code>agent.provider</code></td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/tools</code></td><td>key</td><td>Built-in tools with their JSON-Schema arguments</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/stats</code></td><td>key</td><td>Run counts, error rate, token totals, latency mean/p50/p95/max; <code>?agent_id=</code>, <code>?since=</code></td></tr>
     </table>
   </div>
 
@@ -53,9 +64,9 @@
   <div class="table-wrap">
     <table>
       <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
-      <tr><td><span class="method post">POST</span></td><td><code>/api-keys</code></td><td>open only while zero active keys</td><td>Bootstrap / create a key — plaintext returned once</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/api-keys</code></td><td>key</td><td>List keys (id, name, prefix, timestamps — never the plaintext)</td></tr>
-      <tr><td><span class="method delete">DELETE</span></td><td><code>/api-keys/{key_id}</code></td><td>key</td><td>Deactivate a key</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/v1/api-keys</code></td><td>open only while no key was ever issued</td><td>Bootstrap / create a key — plaintext returned once</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/api-keys</code></td><td>key</td><td>List keys (id, name, prefix, timestamps — never the plaintext)</td></tr>
+      <tr><td><span class="method delete">DELETE</span></td><td><code>/v1/api-keys/{key_id}</code></td><td>key</td><td>Revoke a key (<code>409</code> for the last active key)</td></tr>
     </table>
   </div>
 
@@ -63,11 +74,11 @@
   <div class="table-wrap">
     <table>
       <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
-      <tr><td><span class="method post">POST</span></td><td><code>/agents</code></td><td>key</td><td>Create an agent (system prompt, provider config, tool list)</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/agents</code></td><td>key</td><td>Paginated list</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/agents/{agent_id}</code></td><td>key</td><td>Fetch one agent</td></tr>
-      <tr><td><span class="method patch">PATCH</span></td><td><code>/agents/{agent_id}</code></td><td>key</td><td>Update fields</td></tr>
-      <tr><td><span class="method delete">DELETE</span></td><td><code>/agents/{agent_id}</code></td><td>key</td><td>Delete an agent</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/v1/agents</code></td><td>key</td><td>Create an agent (model, system prompt, validated provider config)</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/agents</code></td><td>key</td><td>Paginated list</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/agents/{agent_id}</code></td><td>key</td><td>Fetch one agent</td></tr>
+      <tr><td><span class="method patch">PATCH</span></td><td><code>/v1/agents/{agent_id}</code></td><td>key</td><td>Update fields</td></tr>
+      <tr><td><span class="method delete">DELETE</span></td><td><code>/v1/agents/{agent_id}</code></td><td>key</td><td>Delete an agent with its sessions, messages and runs</td></tr>
     </table>
   </div>
 
@@ -75,10 +86,10 @@
   <div class="table-wrap">
     <table>
       <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
-      <tr><td><span class="method post">POST</span></td><td><code>/agents/{agent_id}/runs</code></td><td>key</td><td>Synchronous run — returns the full record with the per-step trace</td></tr>
-      <tr><td><span class="method post">POST</span></td><td><code>/agents/{agent_id}/runs/stream</code></td><td>key</td><td>Streamed run over <strong>SSE</strong></td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/runs</code></td><td>key</td><td>Paginated run history</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/runs/{run_id}</code></td><td>key</td><td>One run: status, usage, trace / tool steps</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/v1/agents/{agent_id}/runs</code></td><td>key</td><td>Synchronous run — returns the full record with the per-step trace</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/v1/agents/{agent_id}/runs/stream</code></td><td>key</td><td>Streamed run over <strong>SSE</strong>; the stored run id is in the <code>X-Run-Id</code> header</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/runs</code></td><td>key</td><td>Paginated run history; <code>?agent_id=</code>, <code>?status=</code>, <code>?session_id=</code>, <code>?order=asc|desc</code></td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/runs/{run_id}</code></td><td>key</td><td>One run: status, usage and the full per-step trace</td></tr>
     </table>
   </div>
 
@@ -86,16 +97,16 @@
   <div class="table-wrap">
     <table>
       <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
-      <tr><td><span class="method post">POST</span></td><td><code>/agents/{agent_id}/sessions</code></td><td>key</td><td>Open a conversation session on an agent</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/agents/{agent_id}/sessions</code></td><td>key</td><td>List the agent's sessions</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/sessions/{session_id}</code></td><td>key</td><td>Fetch one session</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/sessions/{session_id}/messages</code></td><td>key</td><td>Paginated message history</td></tr>
-      <tr><td><span class="method delete">DELETE</span></td><td><code>/sessions/{session_id}</code></td><td>key</td><td>Delete a session and its messages</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/v1/agents/{agent_id}/sessions</code></td><td>key</td><td>Open a conversation session on an agent</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/agents/{agent_id}/sessions</code></td><td>key</td><td>List the agent's sessions</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/sessions/{session_id}</code></td><td>key</td><td>Fetch one session</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/sessions/{session_id}/messages</code></td><td>key</td><td>Paginated message history</td></tr>
+      <tr><td><span class="method delete">DELETE</span></td><td><code>/v1/sessions/{session_id}</code></td><td>key</td><td>Delete a session with its messages and runs</td></tr>
     </table>
   </div>
 
   <h2>SSE event stream</h2>
-  <p><code>POST /agents/{agent_id}/runs/stream</code> answers
+  <p><code>POST /v1/agents/{agent_id}/runs/stream</code> answers
   <code>text/event-stream</code> and forwards the runtime's typed events.
   Each frame is <code>event: &lt;type&gt;</code> plus one JSON
   <code>data:</code> line:</p>
@@ -108,8 +119,8 @@
       <tr><td><code>text_delta</code></td><td>A chunk of assistant text</td></tr>
       <tr><td><code>tool_call_started</code></td><td>The model asked for a tool; execution begins</td></tr>
       <tr><td><code>tool_call_finished</code></td><td>Tool result is in, fed back to the model</td></tr>
-      <tr><td><code>run_finished</code></td><td>Terminal — final output, usage, tool steps</td></tr>
-      <tr><td><code>run_failed</code></td><td>Terminal — the run errored mid-stream</td></tr>
+      <tr><td><code>run_finished</code></td><td>Terminal — final output, usage and full trace; the run is already persisted when this arrives</td></tr>
+      <tr><td><code>run_failed</code></td><td>Terminal — the run failed; payload carries <code>run_id</code> and <code>error</code></td></tr>
     </table>
   </div>
 
@@ -122,13 +133,16 @@
 
   <p>Errors share one envelope so clients need to read a single field:</p>
 
-  <pre><code>{ "error": { "code": "not_found", "message": "..." } }</code></pre>
+  <pre><code>{ "error": { "code": "not_found", "message": "...", "request_id": "9f2c..." } }</code></pre>
 
   <p><code>error.code</code> is a stable machine-readable identifier
   (<code>not_found</code>, <code>invalid_request</code>, …);
   <code>error.message</code> is for humans. Validation errors are funnelled
   through the same shape, and <code>NEXUS_DEBUG=true</code> additionally
-  includes exception text in 500 responses.</p>
+  includes exception text in 500 responses. <code>request_id</code> matches
+  the <code>X-Request-ID</code> response header and the gateway's access
+  log line, so a failing call can be traced end to end; a well-formed
+  <code>X-Request-ID</code> sent by the client is reused.</p>
 
 </main>
 

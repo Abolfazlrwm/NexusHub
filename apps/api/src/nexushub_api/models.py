@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, Index
 from sqlmodel import Field, SQLModel
 
 
@@ -82,6 +82,9 @@ class Message(SQLModel, table=True):
     """A single stored message inside a chat session."""
 
     __tablename__ = "messages"
+    __table_args__ = (
+        Index("ix_messages_session_id_created_at_id", "session_id", "created_at", "id"),
+    )
 
     id: str = Field(default_factory=new_id, primary_key=True)
     session_id: str = Field(foreign_key="chat_sessions.id", index=True)
@@ -99,6 +102,11 @@ class Run(SQLModel, table=True):
     """One execution of an agent, with outcome and observability data."""
 
     __tablename__ = "runs"
+    __table_args__ = (
+        Index("ix_runs_created_at", "created_at"),
+        Index("ix_runs_agent_id_created_at", "agent_id", "created_at"),
+        Index("ix_runs_status", "status"),
+    )
 
     id: str = Field(default_factory=new_id, primary_key=True)
     agent_id: str = Field(foreign_key="agents.id", index=True)

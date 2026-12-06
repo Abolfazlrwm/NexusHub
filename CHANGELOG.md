@@ -7,17 +7,102 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [0.3.0] - 2026-12-06
 
-- The release workflow now installs and imports both built wheels in a clean
-  environment and checks the API gateway routes; API CI runs the same
-  distribution smoke test when either package or the release workflow changes.
+Security and production-hardening release: `nexushub-api 0.3.0`,
+`nexusagent 0.2.0`. **Upgrading from 0.2.x is strongly recommended** — it
+fixes an authentication bypass and a credential-exfiltration path. The
+HTTP API is backwards compatible; behaviour changes are listed under
+*Changed*.
 
 ### Security
 
-- Document the unauthenticated first-key bootstrap boundary and the fact that
-  explicit per-agent provider credentials are stored in the database (masked
-  in API responses, not encrypted at rest).
+- **Auth bypass:** revoking every API key re-opened unauthenticated key
+  minting on a live deployment. The bootstrap now applies only while no key
+  has ever been issued, can be disabled (`NEXUS_ALLOW_KEY_BOOTSTRAP=false`),
+  cannot be won twice by racing requests, and the last active key cannot be
+  revoked over HTTP.
+- **Credential exfiltration:** the operator's `OPENAI_API_KEY` was attached
+  to requests for any agent-chosen `base_url`. It is now only sent to its
+  own endpoint.
+- **Event-loop DoS:** a short calculator expression such as
+  `(9**9999)**999` burned ~18 s of CPU inside the event loop. Integer growth
+  is now bounded before it is computed.
+- `provider_config` is validated on write (`base_url`, `api_key`,
+  `timeout`, `max_retries`, `default_headers`, 16 KB cap) and the provider
+  name must be registered.
+- Per-key rate limits: all authenticated requests and, separately, run
+  creation (`429 rate_limited` with `Retry-After`).
+- CORS is no longer credentialed and allows only the methods and headers
+  the API uses.
+
+### Added
+
+- Versioned schema migrations (Alembic, shipped in the wheel). v0.2
+  databases are detected and upgraded in place; `0002` adds indexes for
+  run history, analytics and transcript replay.
+- Operator CLI `nexushub-api`: `create-key`, `list-keys`, `revoke-key`,
+  `migrate [--check]`, `serve`.
+- `GET /v1/stats`: run counts per status, error rate, token totals and
+  latency mean/p50/p95/max, filterable by agent and time.
+- `GET /v1/runs` filters: `status`, `session_id`, `order=asc|desc`.
+- `GET /v1/tools` and `GET /v1/providers` discovery endpoints.
+- `GET /readyz` readiness probe (database check).
+- `X-Request-ID` on every response, in error envelopes
+  (`error.request_id`) and in the `nexushub_api.access` log.
+- `X-Run-Id` header on streamed runs; `run_failed` events carry `run_id`.
+- engine: `OpenAICompatProvider` retries timeouts, dropped connections and
+  HTTP 408/429/5xx with bounded, jittered backoff, honouring `Retry-After`
+  (`max_retries`, `retry_base_delay`, `retry_max_delay`); exposed per
+  agent as `provider_config.max_retries`.
+- Non-root Docker image with healthcheck, `docker-compose.yml` (SQLite)
+  and `docker-compose.postgres.yml`; `postgres` extra (psycopg 3).
+- CI: full gateway suite on PostgreSQL 17, container build + smoke test
+  (SQLite and compose/PostgreSQL), engine tests on Windows; releases
+  attach `SHA256SUMS.txt` and publish the image to GHCR.
+
+### Changed
+
+- The unauthenticated key bootstrap no longer re-opens after keys are
+  revoked, and `DELETE /v1/api-keys/{id}` answers `409` for the last
+  active key.
+- Rate limits are on by default (600 requests and 60 runs per minute per
+  key and worker); set them to `0` to restore unlimited behaviour.
+- Streamed runs now store the full engine trace (model calls included),
+  identical to synchronous runs.
+- The provider retries transient failures twice by default; set
+  `provider_config.max_retries` to `0` for the old fail-fast behaviour.
+- `last_used_at` on API keys has one-minute resolution.
+- `nexushub-api` requires `nexusagent>=0.2.0,<0.3` and `alembic`.
+
+### Fixed
+
+- Streamed runs left `running` forever when the client disconnected
+  (cancellation was never handled); `run_finished` was sent before the run
+  was persisted.
+- `PATCH`ing back a `GET` response replaced stored secrets with their masks.
+- Invalid `provider_config` values crashed runs with an unhandled error and
+  left them `running`; such runs now fail cleanly.
+- Every run leaked the provider's HTTP connection pool.
+- engine: `current_datetime` failed for every timezone, UTC included, on
+  Windows (no system tz database); `tzdata` is now a Windows dependency.
+- Python 3.10 type-check failure with older sqlmodel releases.
+
+### Performance
+
+- Transcript pages are windowed in SQL instead of loading whole sessions.
+- Agent and session deletes are four set-based statements instead of one
+  per message and run.
+- Authenticated reads no longer write `last_used_at` on every request.
+
+### Documentation
+
+- Gateway README, `.env.example`, architecture, ADR-0003, SECURITY and
+  CONTRIBUTING describe the implemented behaviour; the docs-site API
+  reference was corrected to the real `/v1` routes.
+- Earlier unreleased notes: the release workflow smoke-tests both wheels;
+  the bootstrap boundary and at-rest storage of explicit provider secrets
+  are documented.
 
 ## [0.2.0] - 2026-12-03
 
@@ -94,5 +179,7 @@ The API gateway milestone, plus a round of hardening across both packages.
 - Next.js dashboard: agent builder, chat playground, trace viewer, eval reports
 - One-command self-hosting via docker compose
 
+[Unreleased]: https://github.com/Abolfazlrwm/NexusHub/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.1.0

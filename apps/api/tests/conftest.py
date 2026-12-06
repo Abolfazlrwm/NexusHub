@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from nexusagent import ChatResult, ProviderEvent, Usage
@@ -40,9 +42,33 @@ class FakeProvider(ChatProvider):
         )
 
 
+def _reset_database(url: str) -> None:
+    """Drop every table (and the migration stamp) in a shared test database."""
+    from sqlalchemy import text
+    from sqlmodel import SQLModel
+
+    from nexushub_api.db import get_engine
+
+    engine = get_engine(url)
+    with engine.begin() as connection:
+        SQLModel.metadata.drop_all(connection)
+        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+
+
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(database_url=f"sqlite:///{tmp_path}/test.db", _env_file=None)
+    """Per-test settings; SQLite by default.
+
+    Set NEXUS_TEST_DATABASE_URL (e.g. a CI Postgres service) to run the
+    suite against another backend; the database is wiped around each test.
+    """
+    url = os.getenv("NEXUS_TEST_DATABASE_URL")
+    if not url:
+        yield Settings(database_url=f"sqlite:///{tmp_path}/test.db", _env_file=None)
+        return
+    _reset_database(url)
+    yield Settings(database_url=url, _env_file=None)
+    _reset_database(url)
 
 
 @pytest.fixture

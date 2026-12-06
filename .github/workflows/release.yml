@@ -40,9 +40,17 @@ jobs:
           paths = set(app.openapi()["paths"])
           assert "/v1/agents" in paths
           assert "/v1/runs" in paths
+          from nexushub_api.migrate import head_revision
+          assert head_revision() == "0002", head_revision()  # migrations shipped
           print(f"nexusagent wheel OK: {nexusagent.__version__}")
           print(f"nexushub-api wheel OK: {nexushub_api.__version__}")
           PY
+
+      - name: Write SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Create the GitHub release
         env:
@@ -52,3 +60,42 @@ jobs:
           # is resolved from the checkout, so --repo is not needed here.
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --verify-tag --notes-from-tag
+
+  image:
+    name: Publish the gateway image to GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve image name and tags
+        id: meta
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nexushub-api"
+          version="${GITHUB_REF_NAME#v}"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "tags=${image}:${version},${image}:${version%.*},${image}:latest" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push (SQLite + PostgreSQL drivers)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: |
+            EXTRAS=[postgres]
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.description=NexusHub API gateway

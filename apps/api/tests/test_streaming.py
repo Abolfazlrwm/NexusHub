@@ -37,8 +37,9 @@ def test_stream_persists_the_run(fake_provider_client, headers, agent):
     run = listed["items"][0]
     assert run["status"] == "completed"
     assert run["output"] == "fake says hi"
-    # streamed runs record tool steps; here there were none
-    assert run["trace"]["steps"] == []
+    # streamed runs store the full engine trace, like synchronous runs
+    assert [step["type"] for step in run["trace"]["steps"]] == ["model_call"]
+    assert run["trace"]["iterations"] == 1
 
 
 def test_stream_persists_session_messages(fake_provider_client, headers, agent):

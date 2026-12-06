@@ -12,12 +12,17 @@ on:
 
 jobs:
   test:
-    name: lint + typecheck + test (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: lint + typecheck + test (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          # Windows has no system tz database; keep the tzdata path tested.
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v7
 

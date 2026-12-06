@@ -16,13 +16,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
 from .db import engine_from_settings, init_db
 from .errors import register_exception_handlers
-from .routers import agents, api_keys, health, runs, sessions
+from .middleware import RequestContextMiddleware
+from .ratelimit import RateLimiter
+from .routers import agents, api_keys, catalog, health, runs, sessions, stats
 from .settings import Settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    init_db(engine_from_settings(app.state.settings))
+    settings: Settings = app.state.settings
+    if settings.auto_migrate:
+        init_db(engine_from_settings(settings))
     yield
 
 
@@ -37,14 +41,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.request_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.run_limiter = RateLimiter(settings.run_rate_limit_per_minute)
 
+    # Authentication is a bearer header, never a cookie, so credentialed
+    # CORS is unnecessary — and with a wildcard origin it would let any
+    # site make credentialed calls. Only what the API uses is allowed.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Run-Id", "X-Request-ID"],
     )
+
+    # Outermost, so even CORS rejections and 500s carry a request id.
+    app.add_middleware(RequestContextMiddleware)
 
     register_exception_handlers(app)
 
@@ -53,6 +66,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(agents.router, prefix="/v1")
     app.include_router(sessions.router, prefix="/v1")
     app.include_router(runs.router, prefix="/v1")
+    app.include_router(stats.router, prefix="/v1")
+    app.include_router(catalog.router, prefix="/v1")
 
     return app
 

@@ -19,10 +19,21 @@ from nexusagent.providers import (
     DEFAULT_BASE_URL,
     OpenAICompatProvider,
     ProviderRegistry,
+    openai_compat,
 )
 from nexusagent.types import FinishReason, Message, ToolCall, Usage
 
 BASE_URL = "https://provider.test/v1"
+
+
+@pytest.fixture(autouse=True)
+def _instant_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Server-error tests now exercise retries; never actually wait."""
+
+    async def no_sleep(_delay: float) -> None:
+        return None
+
+    monkeypatch.setattr(openai_compat, "_sleep", no_sleep)
 
 
 def make_client(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:

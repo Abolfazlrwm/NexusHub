@@ -9,14 +9,38 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from nexusagent import ProviderRegistry
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+
+from .provider_config import mask_provider_config, validate_provider_config
 
 RUN_STATUS_VALUES = ("pending", "running", "completed", "failed")
 
 # -- agents ---------------------------------------------------------------------
 
 
-class AgentCreate(BaseModel):
+def _check_provider_name(value: str | None) -> str | None:
+    if value is not None and value not in ProviderRegistry.available():
+        available = ", ".join(ProviderRegistry.available())
+        raise ValueError(f"unknown provider '{value}'; available: {available}")
+    return value
+
+
+class _AgentWriteChecks(BaseModel):
+    """Validation shared by agent create and update payloads."""
+
+    @field_validator("provider", check_fields=False)
+    @classmethod
+    def _known_provider(cls, value: str | None) -> str | None:
+        return _check_provider_name(value)
+
+    @field_validator("provider_config", check_fields=False)
+    @classmethod
+    def _valid_provider_config(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return None if value is None else validate_provider_config(value)
+
+
+class AgentCreate(_AgentWriteChecks):
     name: str = Field(min_length=1, max_length=80)
     description: str = Field(default="", max_length=2000)
     provider: str = Field(default="openai-compat", max_length=40)
@@ -27,7 +51,7 @@ class AgentCreate(BaseModel):
     provider_config: dict[str, Any] = Field(default_factory=dict)
 
 
-class AgentUpdate(BaseModel):
+class AgentUpdate(_AgentWriteChecks):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     description: str | None = Field(default=None, max_length=2000)
     provider: str | None = Field(default=None, max_length=40)
@@ -36,38 +60,6 @@ class AgentUpdate(BaseModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_iterations: int | None = Field(default=None, ge=1, le=64)
     provider_config: dict[str, Any] | None = None
-
-
-# Keys whose values must never leave the server verbatim (provider_config
-# may carry an OpenAI-compatible api_key). Matching is case-insensitive and
-# applied recursively, so secrets nested in dicts are covered too.
-_SECRET_KEYS = {
-    "access_token",
-    "api_key",
-    "apikey",
-    "authorization",
-    "client_secret",
-    "password",
-    "private_key",
-    "secret",
-    "secret_key",
-    "token",
-}
-
-
-def _mask_value(key: str, value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: _mask_value(str(k), v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_mask_value(key, item) for item in value]
-    if key.lower() in _SECRET_KEYS and isinstance(value, str) and value:
-        return f"***{value[-4:]}" if len(value) > 4 else "***"
-    return value
-
-
-def _mask_provider_config(cfg: dict[str, Any] | None) -> dict[str, Any]:
-    """Redact secret-looking provider_config values, keeping a 4-char tail."""
-    return {key: _mask_value(key, value) for key, value in (cfg or {}).items()}
 
 
 class AgentRead(BaseModel):
@@ -89,7 +81,7 @@ class AgentRead(BaseModel):
     def _serialize_provider_config(self, cfg: dict[str, Any], _info: object) -> dict[str, Any]:
         # GET responses never echo stored secrets; the runner reads the
         # unmasked values straight from storage.
-        return _mask_provider_config(cfg)
+        return mask_provider_config(cfg)
 
 
 # -- api keys -------------------------------------------------------------------

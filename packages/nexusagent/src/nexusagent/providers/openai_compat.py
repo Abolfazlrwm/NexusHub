@@ -8,7 +8,9 @@ runtime does not care which one answered.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import random
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -25,6 +27,12 @@ from .base import ChatResult, ProviderEvent
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 _USER_AGENT = "nexusagent (github.com/Abolfazlrwm/NexusHub)"
+
+#: HTTP statuses worth retrying: the request may succeed unchanged later.
+RETRYABLE_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+
+# Indirection so tests can make backoff instantaneous.
+_sleep = asyncio.sleep
 
 _FINISH_REASONS = {
     "stop": FinishReason.STOP,
@@ -53,6 +61,14 @@ class OpenAICompatProvider:
     (handy for tests and shared connection pools). An injected client is
     owned by the caller and never closed by the provider; one the provider
     creates itself is closed by :meth:`aclose`.
+
+    Transient failures — timeouts, dropped connections and HTTP 408, 429,
+    500, 502, 503, 504 — are retried up to ``max_retries`` times with
+    exponential backoff and jitter. A numeric ``Retry-After`` header is
+    honoured; when it asks for longer than ``retry_max_delay`` the error is
+    raised at once rather than retried too early. Authentication and
+    request errors are never retried, and a stream is only retried before
+    its first byte arrives, so callers never receive duplicated deltas.
     """
 
     name = "openai"
@@ -66,9 +82,19 @@ class OpenAICompatProvider:
         timeout: float = 120.0,
         default_headers: dict[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
+        max_retries: int = 2,
+        retry_base_delay: float = 0.5,
+        retry_max_delay: float = 20.0,
     ) -> None:
         if not model:
             raise ValueError("model must be a non-empty string")
+        if max_retries < 0:
+            raise ValueError("max_retries must be >= 0")
+        if retry_base_delay < 0 or retry_max_delay < 0:
+            raise ValueError("retry delays must be >= 0")
+        self.max_retries = max_retries
+        self.retry_base_delay = retry_base_delay
+        self.retry_max_delay = retry_max_delay
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
@@ -120,20 +146,8 @@ class OpenAICompatProvider:
         # some older OpenAI-compatible servers reject the field outright.
         payload.setdefault("stream_options", {"include_usage": True})
 
-        client = self._ensure_client()
-        request = client.build_request(
-            "POST", "/chat/completions", json=payload, headers=self._headers()
-        )
+        response = await self._send(payload, stream=True)
         try:
-            response = await client.send(request, stream=True)
-        except httpx.TimeoutException as exc:
-            raise ProviderTimeoutError(f"provider timed out after {self.timeout}s") from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"connection to provider failed: {exc}") from exc
-
-        try:
-            if response.status_code >= 400:
-                await self._raise_for_status(response)
             try:
                 async for event in self._parse_stream(response):
                     yield event
@@ -188,18 +202,62 @@ class OpenAICompatProvider:
         return payload
 
     async def _request(self, payload: dict[str, Any]) -> httpx.Response:
+        return await self._send(payload, stream=False)
+
+    async def _send(self, payload: dict[str, Any], *, stream: bool) -> httpx.Response:
+        """POST ``payload``, retrying transient failures; return a 2xx/3xx response.
+
+        With ``stream=True`` the returned response body is still unread and
+        the caller must close it.
+        """
         client = self._ensure_client()
-        try:
-            response = await client.post(
-                "/chat/completions", json=payload, headers=self._headers()
+        attempt = 0
+        while True:
+            request = client.build_request(
+                "POST", "/chat/completions", json=payload, headers=self._headers()
             )
-        except httpx.TimeoutException as exc:
-            raise ProviderTimeoutError(f"provider timed out after {self.timeout}s") from exc
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"connection to provider failed: {exc}") from exc
-        if response.status_code >= 400:
-            await self._raise_for_status(response)
-        return response
+            error: ProviderError
+            try:
+                response = await client.send(request, stream=stream)
+            except httpx.TimeoutException as exc:
+                error = ProviderTimeoutError(f"provider timed out after {self.timeout}s")
+                error.__cause__ = exc
+            except httpx.HTTPError as exc:
+                error = ProviderError(f"connection to provider failed: {exc}")
+                error.__cause__ = exc
+            else:
+                if response.status_code < 400:
+                    return response
+                try:
+                    await self._raise_for_status(response)
+                except ProviderError as exc:
+                    error = exc
+                finally:
+                    await response.aclose()
+
+            delay = self._retry_delay(error, attempt)
+            if delay is None:
+                raise error
+            await _sleep(delay)
+            attempt += 1
+
+    def _retry_delay(self, error: ProviderError, attempt: int) -> float | None:
+        """Seconds to wait before retrying ``error``, or ``None`` to give up."""
+        if attempt >= self.max_retries or isinstance(error, ProviderAuthError):
+            return None
+        transient = isinstance(error, ProviderTimeoutError) or (
+            error.status_code is None or error.status_code in RETRYABLE_STATUSES
+        )
+        if not transient:
+            return None
+        if isinstance(error, ProviderRateLimitError):
+            requested = error.retry_after_seconds
+            if requested is not None:
+                # Retrying before the server's deadline only burns quota.
+                return requested if requested <= self.retry_max_delay else None
+        ceiling = min(self.retry_max_delay, self.retry_base_delay * (2**attempt))
+        # "Equal jitter": at least half the backoff, spread to avoid herds.
+        return ceiling / 2 + random.uniform(0, ceiling / 2)
 
     async def _raise_for_status(self, response: httpx.Response) -> None:
         body = (await response.aread()).decode("utf-8", errors="replace")

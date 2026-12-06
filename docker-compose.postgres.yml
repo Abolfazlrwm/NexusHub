@@ -1,0 +1,33 @@
+# PostgreSQL override for docker-compose.yml.
+#
+#   POSTGRES_PASSWORD=change-me docker compose -f docker-compose.yml \
+#     -f docker-compose.postgres.yml up -d --build
+services:
+  api:
+    build:
+      args:
+        EXTRAS: "[postgres]"
+    image: nexushub-api:local-postgres
+    environment:
+      NEXUS_DATABASE_URL: "postgresql+psycopg://nexushub:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/nexushub"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nexushub
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+      POSTGRES_DB: nexushub
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexushub -d nexushub"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

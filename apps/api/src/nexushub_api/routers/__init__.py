@@ -1,5 +1,5 @@
 """HTTP routers, one module per resource."""
 
-from . import agents, api_keys, health, runs, sessions
+from . import agents, api_keys, catalog, health, runs, sessions, stats
 
-__all__ = ["agents", "api_keys", "health", "runs", "sessions"]
+__all__ = ["agents", "api_keys", "catalog", "health", "runs", "sessions", "stats"]

@@ -8,6 +8,7 @@ database or a fake provider factory without monkey-patching modules.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, Request, Security
@@ -17,9 +18,10 @@ from sqlmodel import Session
 
 from . import crud
 from .db import engine_from_settings, open_session
-from .errors import ForbiddenError, UnauthorizedError
+from .errors import ForbiddenError, RateLimitedError, UnauthorizedError
 from .models import ApiKey, utcnow
 from .pagination import clamp_pagination
+from .ratelimit import RateLimiter, retry_after_header
 from .security import hash_api_key
 from .settings import Settings
 
@@ -75,11 +77,26 @@ def page_params(
 PageParams = Annotated[tuple[int, int], Depends(page_params)]
 
 
+#: ``last_used_at`` is refreshed at most this often per key. Writing it on
+#: every request turned each authenticated read into a database write
+#: (and, on SQLite, a trip through the single writer lock).
+LAST_USED_RESOLUTION = timedelta(seconds=60)
+
+
+def _needs_touch(last_used_at: datetime | None, now: datetime) -> bool:
+    if last_used_at is None:
+        return True
+    if last_used_at.tzinfo is None:  # SQLite returns naive UTC datetimes
+        last_used_at = last_used_at.replace(tzinfo=timezone.utc)
+    return now - last_used_at >= LAST_USED_RESOLUTION
+
+
 def check_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
     """Validate raw bearer credentials and return the stored key row.
 
     Raises 401 for missing or unknown keys and 403 for revoked ones.
-    Touches ``last_used_at`` so operators can spot dead credentials.
+    Touches ``last_used_at`` (at minute resolution) so operators can spot
+    dead credentials.
     """
     if credentials is None or not credentials.credentials:
         raise UnauthorizedError("missing bearer api key")
@@ -88,15 +105,38 @@ def check_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
         raise UnauthorizedError("invalid api key")
     if key.revoked_at is not None:
         raise ForbiddenError("api key has been revoked")
-    key.last_used_at = utcnow()
-    session.add(key)
-    session.commit()
+    now = utcnow()
+    if _needs_touch(key.last_used_at, now):
+        key.last_used_at = now
+        session.add(key)
+        session.commit()
     return key
 
 
-def require_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
-    """Dependency form of :func:`check_api_key`."""
-    return check_api_key(credentials, session)
+def _enforce(limiter: RateLimiter | None, key: ApiKey, what: str) -> None:
+    if limiter is None:
+        return
+    wait = limiter.acquire(key.id)
+    if wait is not None:
+        raise RateLimitedError(
+            f"{what} rate limit of {limiter.per_minute}/minute exceeded for this api key",
+            headers={"Retry-After": retry_after_header(wait)},
+        )
+
+
+def require_api_key(
+    request: Request, credentials: CredentialsDep, session: SessionDep
+) -> ApiKey:
+    """Authenticate the caller and charge the per-key request budget."""
+    key = check_api_key(credentials, session)
+    _enforce(getattr(request.app.state, "request_limiter", None), key, "request")
+    return key
 
 
 ApiKeyDep = Annotated[ApiKey, Depends(require_api_key)]
+
+
+def charge_run_budget(request: Request, key: ApiKeyDep) -> ApiKey:
+    """Additionally charge the (smaller) per-key run-creation budget."""
+    _enforce(getattr(request.app.state, "run_limiter", None), key, "run")
+    return key
