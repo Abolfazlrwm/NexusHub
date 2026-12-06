@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
 from .db import engine_from_settings, init_db
 from .errors import register_exception_handlers
+from .middleware import RequestContextMiddleware
 from .routers import agents, api_keys, health, runs, sessions
 from .settings import Settings
 
@@ -49,6 +50,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Run-Id", "X-Request-ID"],
     )
+
+    # Outermost, so even CORS rejections and 500s carry a request id.
+    app.add_middleware(RequestContextMiddleware)
 
     register_exception_handlers(app)
 
