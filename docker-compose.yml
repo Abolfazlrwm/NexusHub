@@ -1,0 +1,35 @@
+# One-command self-hosting of the NexusHub API gateway (SQLite).
+#
+#   docker compose up -d --build
+#   docker compose exec api nexushub-api create-key admin
+#
+# For PostgreSQL, layer the override file:
+#   POSTGRES_PASSWORD=... docker compose -f docker-compose.yml \
+#     -f docker-compose.postgres.yml up -d --build
+name: nexushub
+
+services:
+  api:
+    build:
+      context: .
+    image: nexushub-api:local
+    ports:
+      - "${NEXUS_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NEXUS_DATABASE_URL: sqlite:////data/nexushub.db
+      # Claim the deployment with `nexushub-api create-key`, not over HTTP.
+      NEXUS_ALLOW_KEY_BOOTSTRAP: "${NEXUS_ALLOW_KEY_BOOTSTRAP:-false}"
+    volumes:
+      - nexushub-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  nexushub-data:

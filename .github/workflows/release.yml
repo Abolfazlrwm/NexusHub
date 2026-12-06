@@ -40,6 +40,8 @@ jobs:
           paths = set(app.openapi()["paths"])
           assert "/v1/agents" in paths
           assert "/v1/runs" in paths
+          from nexushub_api.migrate import head_revision
+          assert head_revision() == "0002", head_revision()  # migrations shipped
           print(f"nexusagent wheel OK: {nexusagent.__version__}")
           print(f"nexushub-api wheel OK: {nexushub_api.__version__}")
           PY

@@ -93,8 +93,14 @@ def _migrate(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
-def _serve(_settings: Settings, args: argparse.Namespace) -> int:
+def _serve(settings: Settings, args: argparse.Namespace) -> int:
+    import os
+
     import uvicorn
+
+    # The app builds its own Settings from the environment in each worker;
+    # make a --database-url override visible to them.
+    os.environ["NEXUS_DATABASE_URL"] = settings.database_url
 
     uvicorn.run(
         "nexushub_api.main:app",
