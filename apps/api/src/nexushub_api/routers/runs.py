@@ -9,14 +9,11 @@ can always poll for a durable answer instead of retrying blind.
 
 from __future__ import annotations
 
-import contextlib
 import json
-from typing import Any
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
 from nexusagent import NexusAgentError
-from nexusagent.agents import RunFinishedEvent
 
 from .. import crud
 from ..deps import PageParams, ProviderFactoryDep, SessionDep, require_api_key
@@ -25,6 +22,7 @@ from ..models import Agent, ChatSession, Run
 from ..pagination import Page
 from ..schemas import RunCreate, RunRead
 from ..services import execute_run, persist_new_messages, prepare_agent_run, seed_memory
+from ..services.streaming import sse, stream_headers, stream_run_events
 
 router = APIRouter(tags=["runs"], dependencies=[Depends(require_api_key)])
 
@@ -108,10 +106,19 @@ async def create_run(
     return run
 
 
-@router.post("/agents/{agent_id}/runs/stream", response_class=StreamingResponse)
+@router.post(
+    "/agents/{agent_id}/runs/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
 async def stream_run(
     agent_id: str, data: RunCreate, session: SessionDep, factory: ProviderFactoryDep
 ) -> StreamingResponse:
+    """Execute a run and stream engine events over SSE.
+
+    The stored run's id is returned in the ``X-Run-Id`` response header, so
+    clients can fetch the durable record after (or while) streaming.
+    """
     agent = _get_agent_or_404(session, agent_id)
     chat_session = _resolve_session(session, agent, data.session_id)
     chat_session_id = chat_session.id if chat_session else None
@@ -122,93 +129,32 @@ async def stream_run(
     session.commit()
     session.refresh(run)
 
-    engine_agent, prior = prepare_agent_run(
-        session, agent_row=agent, chat_session=chat_session, provider_factory=factory
-    )
-    await seed_memory(engine_agent, prior)
-
-    async def event_stream() -> Any:
-        finished: RunFinishedEvent | None = None
-        tool_steps: list[dict[str, Any]] = []
-        pending_args: dict[str, dict[str, Any]] = {}
-        iterations = 0
-        try:
-            async for event in engine_agent.run_stream(data.input):
-                if event.type == "iteration_started":
-                    iterations = event.iteration
-                elif event.type == "tool_call_started":
-                    pending_args[event.call_id] = event.arguments
-                elif event.type == "tool_call_finished":
-                    tool_steps.append(
-                        {
-                            "type": "tool_call",
-                            "tool": event.name,
-                            "arguments": pending_args.pop(event.call_id, {}),
-                            "output": event.output,
-                            "is_error": event.is_error,
-                            "error": event.output if event.is_error else None,
-                            "latency_ms": event.latency_ms,
-                        }
-                    )
-                elif event.type == "run_finished":
-                    finished = event
-                yield f"event: {event.type}\ndata: {event.model_dump_json()}\n\n"
-
-            if finished is not None:
-                full = await engine_agent.memory.messages()
-                if chat_session is not None:
-                    persist_new_messages(
-                        session,
-                        chat_session.id,
-                        full=full,
-                        prior=prior,
-                        has_system_prompt=bool(agent.system_prompt),
-                    )
-                crud.mark_run_finished(
-                    session,
-                    run,
-                    output=finished.output,
-                    iterations=finished.iterations,
-                    finish_reason=finished.finish_reason.value,
-                    usage=finished.usage.model_dump(),
-                    # Streamed runs record tool steps and iterations; full
-                    # model-call traces come from the sync endpoint today.
-                    trace={
-                        "steps": tool_steps,
-                        "iterations": iterations,
-                        "total_latency_ms": finished.total_latency_ms,
-                    },
-                )
-                session.commit()
-            else:
-                crud.mark_run_finished(
-                    session, run, error="stream ended without a run_finished event"
-                )
-                session.commit()
-        except GeneratorExit:
-            # The client went away mid-stream; leave a durable record behind.
-            with contextlib.suppress(Exception):
-                crud.mark_run_finished(
-                    session, run, error="client disconnected before completion"
-                )
-                session.commit()
-            raise
-        except NexusAgentError as exc:
-            crud.mark_run_finished(session, run, error=str(exc))
-            session.commit()
-            payload = json.dumps({"error": str(exc)})
-            yield f"event: run_failed\ndata: {payload}\n\n"
-        except Exception as exc:
-            crud.mark_run_finished(
-                session, run, error=f"internal error: {type(exc).__name__}: {exc}"
-            )
-            session.commit()
-            raise
+    try:
+        engine_agent, prior = prepare_agent_run(
+            session, agent_row=agent, chat_session=chat_session, provider_factory=factory
+        )
+        await seed_memory(engine_agent, prior)
+    except NexusAgentError as exc:
+        # Configuration problems surface as a failed run, like the sync path.
+        crud.mark_run_finished(session, run, error=str(exc))
+        session.commit()
+        failure = sse("run_failed", json.dumps({"run_id": run.id, "error": str(exc)}))
+        return StreamingResponse(
+            iter([failure]), media_type="text/event-stream", headers=stream_headers(run)
+        )
 
     return StreamingResponse(
-        event_stream(),
+        stream_run_events(
+            session,
+            run=run,
+            agent_row=agent,
+            chat_session=chat_session,
+            engine_agent=engine_agent,
+            prior=prior,
+            text=data.input,
+        ),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers=stream_headers(run),
     )
 
 

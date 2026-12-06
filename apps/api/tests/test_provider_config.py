@@ -187,6 +187,15 @@ def test_sync_run_closes_its_provider(closing_client, headers, agent):
     assert [p.closed for p in ClosingProvider.instances] == [True]
 
 
+def test_streamed_run_closes_its_provider(closing_client, headers, agent):
+    with closing_client.stream(
+        "POST", f"/v1/agents/{agent['id']}/runs/stream", json={"input": "hi"}, headers=headers
+    ) as response:
+        body = "".join(response.iter_text())
+    assert "run_finished" in body
+    assert [p.closed for p in ClosingProvider.instances] == [True]
+
+
 def test_unusable_legacy_config_fails_the_run_cleanly(client, headers, agent, settings):
     """Rows stored before validation existed must not crash runs or leave them running."""
     with Session(engine_from_settings(settings)) as db:
