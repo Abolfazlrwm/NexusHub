@@ -109,7 +109,7 @@ The gateway milestone already stores most of this on SQLite/Postgres:
   route around the failure. Crashes are reserved for infrastructure errors
   (auth, connectivity, budget).
 
-## Gateway implementation notes (v0.2)
+## Gateway implementation notes (v0.3)
 
 The shipped gateway keeps the HTTP layer deliberately thin over the runtime:
 
@@ -128,17 +128,31 @@ The shipped gateway keeps the HTTP layer deliberately thin over the runtime:
   protocol verbatim (`run_started`, `iteration_started`, `text_delta`,
   `tool_call_started/finished`, `run_finished`) and adds `run_failed` for
   upstream errors. It seeds the same stored history the synchronous path
-  replays, so both paths persist the exchange into the session. Streamed
-  runs record tool steps and usage; full model-call traces come from the
-  synchronous endpoint today.
+  replays, so both paths persist the exchange into the session. The run row
+  (transcript, usage and full trace) is committed *before* `run_finished`
+  is sent, the stored run id travels in `X-Run-Id`, and a disconnecting
+  client leaves a `failed` run behind — never an orphaned `running` one.
 - **One error envelope.** Every error answers
   `{"error": {"code", "message"}}`. Engine failures map to `502 upstream_error`
   (the provider is the problem, not the caller); configuration mistakes map
   to `500 config_error`.
-- **Key bootstrap.** The first active API key can be created without
-  credentials — otherwise nobody could ever create one. After that, key
-  management requires an authenticated caller. Only SHA-256 hashes are
-  stored; the plaintext is returned exactly once.
+- **Key bootstrap.** While no key has ever been issued, the first key can
+  be created without credentials (switchable off with
+  `NEXUS_ALLOW_KEY_BOOTSTRAP=false`; the CLI mints keys directly). Revoked
+  keys still count, so revocation never re-opens the window, and the last
+  active key cannot be revoked over HTTP. Only SHA-256 hashes are stored;
+  the plaintext is returned exactly once. See ADR-0003.
+- **Schema evolution.** Alembic migrations ship inside the package and run
+  at start-up (or once via `nexushub-api migrate` for multi-worker
+  deployments). v0.2 databases are stamped at the baseline revision and
+  upgraded in place.
+- **Back-pressure.** Per-key token buckets limit all authenticated requests
+  and, more strictly, run creation; the engine provider retries transient
+  upstream failures with bounded, jittered backoff and honours
+  `Retry-After`.
+- **Operability.** Every response carries `X-Request-ID` (also in error
+  envelopes and the access log); `/readyz` checks the database; the
+  container runs as a non-root user with a healthcheck.
 
 ## Security notes
 
@@ -146,6 +160,12 @@ The shipped gateway keeps the HTTP layer deliberately thin over the runtime:
   creation.
 - Provider credentials come from environment variables by default; storing
   an `api_key` in an agent's `provider_config` is supported and masked
-  (4-char tail) in every read response.
+  (4-char tail) in every read response. The environment key is only sent
+  to its own endpoint, never to an agent-chosen `base_url`.
+- Model-controlled tool input is bounded: the calculator caps integer
+  growth before computing, so a short expression cannot stall the event
+  loop.
+- CORS is never credentialed (auth is a bearer header), so a wildcard
+  origin cannot be abused for credentialed cross-site calls.
 - The gateway is the only component exposed to end users; the worker and
   database are internal to the compose network.

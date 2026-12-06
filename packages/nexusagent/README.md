@@ -66,6 +66,27 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Retries
+
+`OpenAICompatProvider` retries transient failures — timeouts, dropped
+connections, HTTP 408/429/500/502/503/504 — with exponential backoff and
+jitter:
+
+```python
+provider = OpenAICompatProvider(
+    model="gpt-4o-mini",
+    max_retries=2,          # default; 0 restores fail-fast behaviour
+    retry_base_delay=0.5,   # seconds, doubled per attempt
+    retry_max_delay=20.0,   # ceiling for any single wait
+)
+```
+
+A numeric `Retry-After` header is honoured; if it asks for longer than
+`retry_max_delay`, the `ProviderRateLimitError` is raised immediately
+instead of retrying too early. Authentication and other client errors are
+never retried, and a stream is only retried before its first byte, so
+`text_delta` events are never duplicated.
+
 ## Tools
 
 ```python

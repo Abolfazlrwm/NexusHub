@@ -55,6 +55,21 @@
         <td>Full run history; sync runs store the per-step model/tool trace, streamed runs record tool steps and usage</td>
         <td><code>v0.2.0</code></td>
       </tr>
+      <tr>
+        <td>Production hardening</td>
+        <td>Alembic migrations, per-key rate limits, provider retries with backoff, request ids, readiness probe, operator CLI; streamed runs store the full trace</td>
+        <td><code>v0.3.0</code></td>
+      </tr>
+      <tr>
+        <td>Run analytics &amp; discovery</td>
+        <td><code>/v1/stats</code> (outcomes, error rate, tokens, latency p50/p95), run filters, <code>/v1/tools</code>, <code>/v1/providers</code></td>
+        <td><code>v0.3.0</code></td>
+      </tr>
+      <tr>
+        <td>Self-hosting the gateway</td>
+        <td>Non-root Docker image and docker compose, SQLite or PostgreSQL</td>
+        <td><code>v0.3.0</code></td>
+      </tr>
     </table>
   </div>
 
@@ -83,8 +98,8 @@
         <td><span class="pill roadmap">roadmap</span></td>
       </tr>
       <tr>
-        <td>One-command self-hosting</td>
-        <td>docker compose for gateway + Postgres + pgvector</td>
+        <td>Full-stack compose</td>
+        <td>Worker, pgvector and dashboard join the existing gateway compose file as they land</td>
         <td><span class="pill roadmap">roadmap</span></td>
       </tr>
     </table>
@@ -106,6 +121,11 @@
         <td><a href="https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.2.0">v0.2.0</a></td>
         <td><code>nexusagent 0.1.1</code> · <code>nexushub_api 0.2.0</code></td>
         <td>The gateway milestone: agent/session/run/api-key CRUD, bearer auth with the first-key bootstrap rule, SSE streaming, per-run observability; runtime hardening (capped <code>pow()</code>, whole-turn memory trimming, typed mid-stream errors)</td>
+      </tr>
+      <tr>
+        <td><a href="https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.3.0">v0.3.0</a></td>
+        <td><code>nexusagent 0.2.0</code> · <code>nexushub_api 0.3.0</code></td>
+        <td>Security and production hardening: bootstrap bypass and credential-exfiltration fixes, migrations, rate limits, retries, run analytics, Docker/compose with PostgreSQL</td>
       </tr>
     </table>
   </div>
