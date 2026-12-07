@@ -124,10 +124,13 @@ def test_autogenerate_renders_portable_types():
 
 def test_cli_migrate_and_check(tmp_path, capsys):
     url = f"sqlite:///{tmp_path}/cli.db"
-    assert main(["--database-url", url, "migrate", "--check"]) == 1
-    assert main(["--database-url", url, "migrate"]) == 0
+    exit_code = main(["--database-url", url, "migrate", "--check"])
+    assert exit_code == 1
+    exit_code = main(["--database-url", url, "migrate"])
+    assert exit_code == 0
     assert "migrated database" in capsys.readouterr().out
-    assert main(["--database-url", url, "migrate", "--check"]) == 0
+    exit_code = main(["--database-url", url, "migrate", "--check"])
+    assert exit_code == 0
     assert "up to date" in capsys.readouterr().out
 
 

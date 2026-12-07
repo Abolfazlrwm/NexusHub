@@ -68,7 +68,8 @@ def test_delete_session(client, headers, agent):
     chat_session = client.post(
         f"/v1/agents/{agent['id']}/sessions", json={}, headers=headers
     ).json()
-    assert client.delete(f"/v1/sessions/{chat_session['id']}", headers=headers).status_code == 204
+    response = client.delete(f"/v1/sessions/{chat_session['id']}", headers=headers)
+    assert response.status_code == 204
     assert client.get(f"/v1/sessions/{chat_session['id']}", headers=headers).status_code == 404
 
 

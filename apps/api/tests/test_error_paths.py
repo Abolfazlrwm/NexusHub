@@ -98,7 +98,8 @@ def test_name_race_lost_at_commit_is_a_409(client, headers, agent, monkeypatch):
 
 
 def test_bootstrap_race_never_mints_a_second_unauthenticated_key(client, settings, monkeypatch):
-    assert client.post("/v1/api-keys", json={"name": "first"}).status_code == 201
+    response = client.post("/v1/api-keys", json={"name": "first"})
+    assert response.status_code == 201
     real_count = crud.count_api_keys
     calls = {"n": 0}
 

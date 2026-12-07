@@ -24,6 +24,9 @@ down_revision: str | None = "0001"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+# Alembic reads these module attributes; declaring them makes that explicit.
+__all__ = ["branch_labels", "depends_on", "down_revision", "downgrade", "revision", "upgrade"]
+
 
 def upgrade() -> None:
     op.create_index("ix_runs_created_at", "runs", ["created_at"], unique=False)

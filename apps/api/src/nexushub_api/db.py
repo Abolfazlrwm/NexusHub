@@ -18,7 +18,6 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
-from . import models  # noqa: F401  (imported so SQLModel.metadata is populated)
 from .migrate import upgrade_database
 from .settings import Settings
 

@@ -216,3 +216,5 @@ def test_unusable_legacy_config_fails_the_run_cleanly(client, headers, agent, se
     body = response.json()
     assert body["status"] == "failed"
     assert "invalid provider configuration" in body["error"]
+    # The raw Python error is logged server-side, never returned.
+    assert "could not convert" not in body["error"]

@@ -2,6 +2,13 @@
 
 Plaintext keys are shown once at creation. The database stores only a
 SHA-256 hash, so a database leak does not leak usable credentials.
+
+Why a fast hash is the right choice here: keys are 192 bits of
+``secrets`` randomness, not human-chosen passwords. Slow, salted password
+hashes (bcrypt, scrypt, argon2) exist to make guessing low-entropy secrets
+expensive; against a 2**192 search space a single SHA-256 is already out of
+reach, and a deterministic hash is what allows an indexed O(1) lookup on
+every request. This is the same design GitHub and Stripe use for tokens.
 """
 
 from __future__ import annotations

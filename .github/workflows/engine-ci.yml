@@ -10,6 +10,13 @@ on:
       - "packages/nexusagent/**"
       - ".github/workflows/engine-ci.yml"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: lint + typecheck + test (${{ matrix.os }}, py${{ matrix.python-version }})

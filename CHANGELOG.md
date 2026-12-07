@@ -40,6 +40,12 @@ The HTTP API is backwards compatible; new limits are listed under
   `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; `/v1`
   responses default to `Cache-Control: no-store` (key creation returns a
   plaintext credential).
+- CodeQL findings addressed: third-party actions in the image-publishing
+  job are pinned to commit SHAs; workflows declare least-privilege
+  `permissions`; an unusable stored provider configuration no longer
+  echoes the raw Python exception text to the client (it is logged).
+  The SHA-256 API-key hash alert is documented as intended: keys are
+  192-bit random tokens, not passwords.
 
 ### Changed
 
@@ -64,6 +70,8 @@ The HTTP API is backwards compatible; new limits are listed under
 - The example walkthrough relied on the HTTP bootstrap that docker compose
   disables; it now accepts a CLI-minted key (`NX_KEY`).
 - Release images are built with Node 24 versions of the Docker actions.
+- Tests no longer perform HTTP calls inside `assert` statements (they would
+  be skipped under `python -O`).
 
 ## [0.3.0] - 2026-12-06
 

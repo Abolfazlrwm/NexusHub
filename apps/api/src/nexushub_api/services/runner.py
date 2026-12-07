@@ -12,6 +12,7 @@ gateway replays the full transcript and lets the engine append to it.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 from typing import Any
 
@@ -37,6 +38,8 @@ from ..deps import ProviderFactory
 from ..models import Agent as AgentRow
 from ..models import ChatSession
 from ..models import Message as StoredMessage
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_url(url: str) -> str:
@@ -105,7 +108,14 @@ def build_engine_agent(
     except (TypeError, ValueError) as exc:
         # Rows written before provider_config validation existed can still
         # hold unusable values; fail the run cleanly instead of crashing.
-        raise ConfigurationError(f"invalid provider configuration: {exc}") from exc
+        # The raw Python error goes to the server log, not to the client.
+        logger.warning(
+            "agent %s has an unusable provider configuration: %s", agent_row.id, exc
+        )
+        raise ConfigurationError(
+            f"invalid provider configuration ({type(exc).__name__}); "
+            "check the agent's provider_config"
+        ) from exc
     tools = register_builtin_tools(ToolRegistry())
     return Agent(provider=provider, config=config, tools=tools, memory=InMemoryMemory())
 
