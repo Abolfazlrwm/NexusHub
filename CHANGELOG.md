@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+Observability and bounded work: `nexushub-api 0.4.0`, `nexusagent 0.3.0`.
+The HTTP API is backwards compatible; new limits are listed under
+*Changed*.
+
+### Added
+
+- Prometheus metrics at `/metrics` (opt-in with `NEXUS_METRICS_ENABLED`,
+  optional `NEXUS_METRICS_TOKEN`): HTTP requests and latency by route
+  template, runs by status and mode, run duration, tokens, rate-limit
+  rejections, build info.
+- Structured JSON logging for `nexushub-api serve` (`NEXUS_LOG_FORMAT=json`,
+  `NEXUS_LOG_LEVEL`); access lines carry `request_id`, `method`, `path`,
+  `status` and `duration_ms` as fields.
+- engine: `AgentConfig.max_run_seconds` wall-clock run budget and
+  `RunTimeoutError`; the gateway applies it via
+  `NEXUS_RUN_TIMEOUT_SECONDS` (default 600).
+- `nexushub-api openapi [-o FILE]` and the committed contract
+  `docs-site/openapi.json`, checked against the code in CI.
+- CI: coverage measured and enforced at 90% on every matrix entry (engine
+  94%, gateway 97%), CodeQL for Python and workflows, grouped Dependabot
+  updates including the Docker base image; the container smoke test runs
+  the documented example walkthrough.
+
+### Security
+
+- Request bodies above `NEXUS_MAX_REQUEST_BYTES` (1 MiB) are refused with
+  `413` before being read; chunked bodies are cut off as they stream.
+- Every response carries `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; `/v1`
+  responses default to `Cache-Control: no-store` (key creation returns a
+  plaintext credential).
+
+### Changed
+
+- Runs are bounded by a 600 s wall-clock budget by default; set
+  `NEXUS_RUN_TIMEOUT_SECONDS=0` to disable.
+- Request bodies are capped at 1 MiB by default
+  (`NEXUS_MAX_REQUEST_BYTES=0` disables).
+- `nexushub-api serve` no longer prints uvicorn's access log; the
+  gateway's own `nexushub_api.access` log (with request ids) replaces it.
+- `nexushub-api` requires `nexusagent>=0.3.0,<0.4` and `prometheus-client`.
+
+### Fixed
+
+- Errors raised by the framework itself (404 for unknown routes, 405, 400)
+  answered `{"detail": ...}` instead of the documented error envelope.
+- A lost agent-name race answered 500 instead of the documented 409 (the
+  constraint fired at flush, before the guarded commit).
+- Unhandled-exception 500s lacked the `X-Request-ID` header.
+- Database engines were never disposed, leaking pooled connections at
+  shutdown.
+- Malformed JSON bodies report "request body is not valid JSON".
+- The example walkthrough relied on the HTTP bootstrap that docker compose
+  disables; it now accepts a CLI-minted key (`NX_KEY`).
+- Release images are built with Node 24 versions of the Docker actions.
+
 ## [0.3.0] - 2026-12-06
 
 Security and production-hardening release: `nexushub-api 0.3.0`,
@@ -179,7 +237,8 @@ The API gateway milestone, plus a round of hardening across both packages.
 - Next.js dashboard: agent builder, chat playground, trace viewer, eval reports
 - One-command self-hosting via docker compose
 
-[Unreleased]: https://github.com/Abolfazlrwm/NexusHub/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Abolfazlrwm/NexusHub/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Abolfazlrwm/NexusHub/releases/tag/v0.1.0

@@ -1042,7 +1042,7 @@
   "info": {
     "description": "REST and SSE access to nexusagent agents.",
     "title": "NexusHub API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
