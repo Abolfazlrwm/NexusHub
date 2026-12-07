@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -16,9 +17,20 @@ from nexushub_api.migrate import (
     upgrade_database,
 )
 
+_created = []
+
+
+@pytest.fixture(autouse=True)
+def _dispose_test_engines():
+    yield
+    while _created:
+        _created.pop().dispose()
+
 
 def _engine(tmp_path, name="m.db"):
-    return create_engine(f"sqlite:///{tmp_path}/{name}")
+    engine = create_engine(f"sqlite:///{tmp_path}/{name}")
+    _created.append(engine)
+    return engine
 
 
 def _indexes(engine, table):

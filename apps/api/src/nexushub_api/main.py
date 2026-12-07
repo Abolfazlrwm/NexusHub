@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
-from .db import engine_from_settings, init_db
+from .db import dispose_engine, engine_from_settings, init_db
 from .errors import register_exception_handlers
 from .middleware import RequestContextMiddleware
 from .ratelimit import RateLimiter
@@ -27,7 +27,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     if settings.auto_migrate:
         init_db(engine_from_settings(settings))
-    yield
+    try:
+        yield
+    finally:
+        dispose_engine(settings.database_url)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

@@ -55,6 +55,16 @@ def _reset_database(url: str) -> None:
         connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
 
 
+@pytest.fixture(autouse=True)
+def _dispose_engines():
+    """Close every engine a test created (CLI and direct-session tests too)."""
+    yield
+    from nexushub_api import db
+
+    for url in list(db._engines):
+        db.dispose_engine(url)
+
+
 @pytest.fixture
 def settings(tmp_path):
     """Per-test settings; SQLite by default.
