@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     metrics_enabled: bool = False
     #: When set, /metrics requires ``Authorization: Bearer <token>``.
     metrics_token: str | None = None
+    #: Wall-clock budget for one run, model and tool calls included (0 disables).
+    run_timeout_seconds: float = Field(default=600, ge=0)
     #: Largest accepted request body in bytes; larger bodies get 413 (0 disables).
     max_request_bytes: int = Field(default=1_048_576, ge=0)
     #: Run creations (sync or streamed) per minute per API key (0 disables).

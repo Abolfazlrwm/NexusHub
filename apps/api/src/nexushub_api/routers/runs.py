@@ -41,6 +41,11 @@ def _get_agent_or_404(session: SessionDep, agent_id: str) -> Agent:
     return agent
 
 
+def _run_budget(request: Request) -> float | None:
+    seconds = request.app.state.settings.run_timeout_seconds
+    return float(seconds) if seconds else None
+
+
 def _record_run(request: Request, run: Run, mode: str) -> None:
     metrics = getattr(request.app.state, "metrics", None)
     if metrics is not None:
@@ -91,6 +96,7 @@ async def create_run(
             text=data.input,
             chat_session=chat_session,
             provider_factory=factory,
+            max_run_seconds=_run_budget(request),
         )
     except NexusAgentError as exc:
         crud.mark_run_finished(session, run, error=str(exc))
@@ -163,7 +169,11 @@ async def stream_run(
 
     try:
         engine_agent, prior = prepare_agent_run(
-            session, agent_row=agent, chat_session=chat_session, provider_factory=factory
+            session,
+            agent_row=agent,
+            chat_session=chat_session,
+            provider_factory=factory,
+            max_run_seconds=_run_budget(request),
         )
         await seed_memory(engine_agent, prior)
     except NexusAgentError as exc:

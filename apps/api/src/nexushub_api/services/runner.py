@@ -81,13 +81,24 @@ def provider_kwargs(agent_row: AgentRow) -> dict[str, Any]:
     return kwargs
 
 
-def build_engine_agent(agent_row: AgentRow, provider_factory: ProviderFactory) -> Agent:
-    """Materialise a stored agent as an engine ``Agent`` ready to run."""
+def build_engine_agent(
+    agent_row: AgentRow,
+    provider_factory: ProviderFactory,
+    *,
+    max_run_seconds: float | None = None,
+) -> Agent:
+    """Materialise a stored agent as an engine ``Agent`` ready to run.
+
+    ``max_run_seconds`` bounds the whole run (model and tool calls); the
+    engine raises ``RunTimeoutError`` past it, which the routes record as a
+    failed run.
+    """
     config = AgentConfig(
         model=agent_row.model,
         system_prompt=agent_row.system_prompt or None,
         temperature=agent_row.temperature,
         max_iterations=agent_row.max_iterations,
+        max_run_seconds=max_run_seconds or None,
     )
     try:
         provider = provider_factory(agent_row.provider, **provider_kwargs(agent_row))
@@ -122,13 +133,16 @@ def prepare_agent_run(
     agent_row: AgentRow,
     chat_session: ChatSession | None,
     provider_factory: ProviderFactory,
+    max_run_seconds: float | None = None,
 ) -> tuple[Agent, list[EngineMessage]]:
     """Build the engine agent and seed it with the session's history.
 
     Returns the agent plus the replayed prior messages; callers need the
     prior list to slice off the messages a run appends.
     """
-    engine_agent = build_engine_agent(agent_row, provider_factory)
+    engine_agent = build_engine_agent(
+        agent_row, provider_factory, max_run_seconds=max_run_seconds
+    )
     prior: list[EngineMessage] = []
     if chat_session is not None:
         prior = stored_to_engine(crud.list_messages(session, chat_session.id))
@@ -196,10 +210,15 @@ async def execute_run(
     text: str,
     chat_session: ChatSession | None,
     provider_factory: ProviderFactory,
+    max_run_seconds: float | None = None,
 ) -> tuple[AgentRunResult, list[EngineMessage]]:
     """Run an agent to completion, replaying stored history first."""
     engine_agent, prior = prepare_agent_run(
-        session, agent_row=agent_row, chat_session=chat_session, provider_factory=provider_factory
+        session,
+        agent_row=agent_row,
+        chat_session=chat_session,
+        provider_factory=provider_factory,
+        max_run_seconds=max_run_seconds,
     )
     try:
         await seed_memory(engine_agent, prior)
