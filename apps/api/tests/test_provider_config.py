@@ -7,7 +7,7 @@ from typing import ClassVar
 import pytest
 from sqlmodel import Session
 
-from conftest import FakeProvider
+from api_fakes import FakeProvider
 from nexushub_api.db import engine_from_settings
 from nexushub_api.deps import get_provider_factory
 from nexushub_api.models import Agent as AgentRow

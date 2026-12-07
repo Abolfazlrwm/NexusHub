@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 
-from conftest import FakeProvider, text_result, tool_result
+from engine_fakes import FakeProvider, text_result, tool_result
 from nexusagent.agents import Agent, AgentEvent
 from nexusagent.tools import ToolRegistry, register_builtin_tools
 from nexusagent.types import FinishReason, ToolCall

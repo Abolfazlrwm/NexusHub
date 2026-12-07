@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
-from conftest import FakeProvider, text_result, tool_result
+from engine_fakes import FakeProvider, text_result, tool_result
 from nexusagent import Agent, AgentConfig, RunTimeoutError, Tool, ToolRegistry
 from nexusagent.providers.base import ProviderEvent
 from nexusagent.types import Role, ToolCall

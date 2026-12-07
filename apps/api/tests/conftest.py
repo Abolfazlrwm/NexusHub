@@ -6,40 +6,11 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
-from nexusagent import ChatResult, ProviderEvent, Usage
-from nexusagent.providers.base import ChatProvider
 
+from api_fakes import FakeProvider
 from nexushub_api.deps import get_provider_factory
 from nexushub_api.main import create_app
 from nexushub_api.settings import Settings
-
-
-class FakeProvider(ChatProvider):
-    """Deterministic provider for tests: echoes a fixed answer."""
-
-    name = "fake"
-
-    def __init__(self, *, model: str = "fake-mini", **kwargs: object) -> None:
-        self.model = model
-
-    async def complete(self, messages, tools=None, **overrides):
-        return ChatResult(
-            content="fake says hi",
-            usage=Usage(prompt_tokens=2, completion_tokens=3),
-            model=self.model,
-        )
-
-    async def stream(self, messages, tools=None, **overrides):
-        yield ProviderEvent(type="text_delta", delta="fake ")
-        yield ProviderEvent(type="text_delta", delta="says hi")
-        yield ProviderEvent(
-            type="done",
-            result=ChatResult(
-                content="fake says hi",
-                usage=Usage(prompt_tokens=2, completion_tokens=3),
-                model=self.model,
-            ),
-        )
 
 
 def _reset_database(url: str) -> None:

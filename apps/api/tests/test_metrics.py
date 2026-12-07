@@ -7,7 +7,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import FakeProvider
+from api_fakes import FakeProvider
 from nexushub_api.deps import get_provider_factory
 from nexushub_api.main import create_app
 from nexushub_api.settings import Settings

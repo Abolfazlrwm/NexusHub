@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from nexusagent import ConfigurationError, ProviderError, ProviderEvent
 from sqlmodel import Session
 
-from conftest import FakeProvider
+from api_fakes import FakeProvider
 from nexushub_api import crud
 from nexushub_api.db import engine_from_settings
 from nexushub_api.deps import get_provider_factory
