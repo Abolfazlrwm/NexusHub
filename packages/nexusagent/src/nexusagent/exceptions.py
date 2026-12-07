@@ -77,6 +77,10 @@ class ProviderTimeoutError(ProviderError):
     """The provider did not answer within the configured timeout."""
 
 
+class RunTimeoutError(NexusAgentError):
+    """A run exceeded its wall-clock budget (``AgentConfig.max_run_seconds``)."""
+
+
 # --- tool failures ---------------------------------------------------------------
 
 

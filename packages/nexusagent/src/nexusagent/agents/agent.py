@@ -19,15 +19,16 @@ Design rules the loop follows:
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 import uuid
-from collections.abc import AsyncIterator
-from typing import Any
+from collections.abc import AsyncIterator, Awaitable
+from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
 from ..config import AgentConfig
-from ..exceptions import ConfigurationError, ProviderError
+from ..exceptions import ConfigurationError, ProviderError, RunTimeoutError
 from ..memory import BaseMemory, InMemoryMemory
 from ..providers.base import ChatProvider, ChatResult
 from ..tools import ToolRegistry
@@ -42,6 +43,23 @@ from .events import (
     ToolCallStartedEvent,
 )
 from .trace import ModelCallStep, RunTrace, ToolCallStep
+
+T = TypeVar("T")
+
+
+async def _within(awaitable: Awaitable[T], deadline: float | None) -> T:
+    """Await ``awaitable`` but give up at ``deadline`` (a perf_counter value)."""
+    if deadline is None:
+        return await awaitable
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0:
+        if inspect.iscoroutine(awaitable):
+            awaitable.close()
+        raise RunTimeoutError("run exceeded its time budget")
+    try:
+        return await asyncio.wait_for(awaitable, remaining)
+    except asyncio.TimeoutError as exc:
+        raise RunTimeoutError("run exceeded its time budget") from exc
 
 
 class AgentRunResult(BaseModel):
@@ -103,6 +121,7 @@ class Agent:
             raise ConfigurationError("run input must not be empty")
         run_id = uuid.uuid4().hex
         started = time.perf_counter()
+        deadline = started + config.max_run_seconds if config.max_run_seconds else None
         total_usage = Usage()
         trace = RunTrace()
 
@@ -121,15 +140,25 @@ class Agent:
             step_started = time.perf_counter()
             chat: ChatResult | None = None
             history = await self.memory.messages()
-            async for event in self.provider.stream(
+            stream = self.provider.stream(
                 history,
                 tools=self.tools.openai_schemas() or None,
                 **self._model_overrides(),
-            ):
-                if event.type == "text_delta" and event.delta:
-                    yield TextDeltaEvent(delta=event.delta)
-                elif event.type == "done" and event.result is not None:
-                    chat = event.result
+            )
+            try:
+                while True:
+                    try:
+                        event = await _within(stream.__anext__(), deadline)
+                    except StopAsyncIteration:
+                        break
+                    if event.type == "text_delta" and event.delta:
+                        yield TextDeltaEvent(delta=event.delta)
+                    elif event.type == "done" and event.result is not None:
+                        chat = event.result
+            finally:
+                aclose = getattr(stream, "aclose", None)
+                if aclose is not None:
+                    await aclose()
             if chat is None:
                 raise ProviderError("provider stream ended without a result")
 
@@ -164,7 +193,20 @@ class Agent:
                 yield ToolCallStartedEvent(
                     call_id=call.id, name=call.name, arguments=call.arguments
                 )
-            steps = await self._execute_tool_calls(chat.tool_calls)
+            try:
+                steps = await _within(self._execute_tool_calls(chat.tool_calls), deadline)
+            except RunTimeoutError:
+                # Keep the history consistent (every requested call answered)
+                # so the same memory stays usable after the timeout.
+                for call in chat.tool_calls:
+                    await self.memory.add(
+                        Message.tool(
+                            content="Error: the run's time budget was exhausted.",
+                            tool_call_id=call.id,
+                            name=call.name,
+                        )
+                    )
+                raise
             for call, step in zip(chat.tool_calls, steps, strict=True):
                 await self.memory.add(
                     Message.tool(

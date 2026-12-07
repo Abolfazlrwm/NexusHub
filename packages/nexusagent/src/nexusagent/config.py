@@ -41,6 +41,14 @@ class AgentConfig(BaseModel):
         ge=1,
         description="Optional per-response token cap forwarded to the provider.",
     )
+    max_run_seconds: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Wall-clock budget for one run — model calls, tool calls and the "
+            "consumer's own pace included. Exceeding it raises RunTimeoutError."
+        ),
+    )
     parallel_tool_calls: bool = Field(
         default=True,
         description="Execute multiple requested tool calls concurrently.",
