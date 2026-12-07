@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.exc import IntegrityError
 
@@ -22,13 +25,17 @@ def _get_or_404(session: SessionDep, agent_id: str) -> Agent:
     return agent
 
 
-def _commit_or_conflict(session: SessionDep, name: str) -> None:
-    """Commit, mapping a lost name race to 409.
+@contextmanager
+def _name_conflicts_as_409(session: SessionDep, name: str) -> Iterator[None]:
+    """Map a lost name race to 409, wherever the write surfaces it.
 
     The pre-insert name check catches the common case, but two concurrent
-    creates can still slip past it; the unique constraint is the final say.
+    writers can still slip past it; the unique constraint is the final say.
+    The violation can surface at ``flush()`` (inside the CRUD helper) or at
+    ``commit()``, so the whole write is guarded, not just the commit.
     """
     try:
+        yield
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -39,8 +46,8 @@ def _commit_or_conflict(session: SessionDep, name: str) -> None:
 def create_agent(data: AgentCreate, session: SessionDep) -> Agent:
     if crud.get_agent_by_name(session, data.name) is not None:
         raise ConflictError(f"agent name '{data.name}' is already taken")
-    agent = crud.create_agent(session, data)
-    _commit_or_conflict(session, data.name)
+    with _name_conflicts_as_409(session, data.name):
+        agent = crud.create_agent(session, data)
     session.refresh(agent)
     return agent
 
@@ -69,8 +76,8 @@ def update_agent(agent_id: str, data: AgentUpdate, session: SessionDep) -> Agent
         existing = crud.get_agent_by_name(session, data.name)
         if existing is not None and existing.id != agent.id:
             raise ConflictError(f"agent name '{data.name}' is already taken")
-    agent = crud.update_agent(session, agent, data)
-    _commit_or_conflict(session, data.name or agent.name)
+    with _name_conflicts_as_409(session, data.name or agent.name):
+        agent = crud.update_agent(session, agent, data)
     session.refresh(agent)
     return agent
 

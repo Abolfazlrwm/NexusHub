@@ -56,7 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Run-Id", "X-Request-ID"],
     )
 
-    # Outermost, so even CORS rejections and 500s carry a request id.
+    # Outermost user middleware: every response it sees gets a request id.
+    # Unhandled-exception 500s are produced outside it (by Starlette's
+    # ServerErrorMiddleware); their handler adds the header itself.
     app.add_middleware(RequestContextMiddleware)
 
     register_exception_handlers(app)

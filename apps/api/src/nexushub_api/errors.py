@@ -131,4 +131,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         debug = bool(settings and settings.debug)
         message = f"{type(exc).__name__}: {exc}" if debug else "internal server error"
         logger.exception("unhandled error on %s %s", request.method, request.url.path)
-        return JSONResponse(status_code=500, content=_envelope("internal_error", message, request))
+        # Starlette answers unhandled exceptions from ServerErrorMiddleware,
+        # outside every user middleware, so the request-id header has to be
+        # set here explicitly.
+        request_id = getattr(request.state, "request_id", None)
+        return JSONResponse(
+            status_code=500,
+            content=_envelope("internal_error", message, request),
+            headers={"X-Request-ID": request_id} if request_id else None,
+        )
