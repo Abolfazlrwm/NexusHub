@@ -23,6 +23,7 @@ from sqlmodel import Session
 from . import __version__, crud
 from .db import engine_from_settings, init_db
 from .errors import ApiError
+from .logging_config import build_log_config
 from .migrate import current_revision, head_revision, upgrade_database
 from .services import issue_api_key, revoke_api_key
 from .settings import Settings
@@ -93,6 +94,20 @@ def _migrate(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _openapi(settings: Settings, args: argparse.Namespace) -> int:
+    from .main import create_app
+    from .openapi import render_openapi
+
+    document = render_openapi(create_app(settings))
+    if args.output:
+        with open(args.output, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(document)
+        print(f"wrote {args.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(document)
+    return 0
+
+
 def _serve(settings: Settings, args: argparse.Namespace) -> int:
     import os
 
@@ -108,6 +123,9 @@ def _serve(settings: Settings, args: argparse.Namespace) -> int:
         port=args.port,
         workers=args.workers,
         proxy_headers=True,
+        log_config=build_log_config(settings.log_format, settings.log_level),
+        # The gateway's own nexushub_api.access log replaces uvicorn's.
+        access_log=False,
     )
     return 0
 
@@ -141,6 +159,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="only report; exit 1 if migrations are pending (for CI / deploy gates)",
     )
     migrate.set_defaults(handler=_migrate)
+
+    openapi = commands.add_parser("openapi", help="print the OpenAPI schema (JSON)")
+    openapi.add_argument("--output", "-o", help="write to this file instead of stdout")
+    openapi.set_defaults(handler=_openapi)
 
     serve = commands.add_parser("serve", help="run the gateway with uvicorn")
     serve.add_argument("--host", default="127.0.0.1")

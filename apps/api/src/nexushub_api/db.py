@@ -10,7 +10,7 @@ URL works by only changing settings.
 
 from __future__ import annotations
 
-from functools import cache
+import threading
 from typing import Any
 
 from sqlalchemy import event
@@ -31,9 +31,32 @@ def _sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
     cursor.close()
 
 
-@cache
+_engines: dict[str, Engine] = {}
+_engines_lock = threading.Lock()
+
+
 def get_engine(database_url: str) -> Engine:
-    """Build (once) and return the engine for a database URL."""
+    """Return the shared engine for a database URL, building it once."""
+    with _engines_lock:
+        engine = _engines.get(database_url)
+        if engine is None:
+            engine = _engines[database_url] = _build_engine(database_url)
+        return engine
+
+
+def dispose_engine(database_url: str) -> None:
+    """Close the pooled connections of an engine and forget it.
+
+    Called at application shutdown so a stopping worker releases its
+    database connections instead of leaving them to the garbage collector.
+    """
+    with _engines_lock:
+        engine = _engines.pop(database_url, None)
+    if engine is not None:
+        engine.dispose()
+
+
+def _build_engine(database_url: str) -> Engine:
     kwargs: dict[str, Any] = {}
     is_sqlite = database_url.startswith("sqlite")
     if is_sqlite:

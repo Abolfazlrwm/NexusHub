@@ -59,9 +59,18 @@ jobs:
         working-directory: apps/api
         run: mypy src
 
-      - name: Test (pytest)
+      - name: Test with coverage (pytest, fails under 90%)
         working-directory: apps/api
-        run: pytest -q
+        shell: bash
+        run: pytest -q --cov --cov-report=term --cov-report=xml
+
+      - name: Coverage summary
+        shell: bash  # also on the Windows runner
+        if: always() && hashFiles('apps/api/coverage.xml') != ''
+        working-directory: apps/api
+        run: |
+          echo "### Coverage — ${{ github.job }} (py${{ matrix.python-version }})" >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
   distribution:
     name: Build and smoke-test both wheels
@@ -164,6 +173,11 @@ jobs:
           curl -fsS -H "Authorization: Bearer ${KEY}" -H "Content-Type: application/json" \
             -d '{"name": "smoke"}' http://127.0.0.1:8000/v1/agents | grep -q '"name":"smoke"'
           docker exec nx nexushub-api migrate --check
+          # The documented walkthrough must keep working against the image
+          # (runs fail without a provider key, but every call must succeed).
+          NX_KEY="${KEY}" NEXUS_BASE_URL=http://127.0.0.1:8000 \
+            bash apps/api/examples/api_flow.sh > /tmp/api_flow.log
+          grep -q '"error_rate"' /tmp/api_flow.log
           # Data lives on the /data volume and survives a restart.
           docker restart nx
           wait_ready

@@ -1,6 +1,6 @@
 > [!WARNING]
 > **Status: Alpha — under active development, not production-ready.**
-> **Shipped on `main`:** the `nexusagent` runtime (tool calling, memory, streaming, tracing, provider retries) · built-in tools · FastAPI gateway (agent CRUD, SSE chat, API-key auth, rate limits, run analytics) · runs & per-step traces · versioned schema migrations · Docker image + docker compose for the gateway (SQLite or PostgreSQL).
+> **Shipped on `main`:** the `nexusagent` runtime (tool calling, memory, streaming, tracing, provider retries) · built-in tools · FastAPI gateway (agent CRUD, SSE chat, API-key auth, rate limits, run analytics, Prometheus metrics, JSON logs) · runs & per-step traces · versioned schema migrations · Docker image + docker compose for the gateway (SQLite or PostgreSQL).
 > **Roadmap — does not exist on `main` yet:** RAG pipeline (pgvector) · Redis + arq job queue · eval engine · Next.js dashboard.
 > The architecture diagram below shows the *target* platform; every unchecked box in [Status & roadmap](#status--roadmap) is not implemented yet. Do not deploy this as a finished product.
 
@@ -18,6 +18,10 @@ Powered by the [nexusagent](packages/nexusagent) runtime · the FastAPI gateway 
 
 [![engine-ci](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/engine-ci.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/engine-ci.yml)
 [![api-ci](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/api-ci.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/api-ci.yml)
+[![codeql](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/codeql.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/Abolfazlrwm/NexusHub?sort=semver)](https://github.com/Abolfazlrwm/NexusHub/releases)
+[![Container](https://img.shields.io/badge/ghcr.io-nexushub--api-2496ED?logo=docker&logoColor=white)](https://github.com/Abolfazlrwm/NexusHub/pkgs/container/nexushub-api)
+[![Coverage ≥ 90%](https://img.shields.io/badge/coverage-%E2%89%A5%2090%25%20enforced-brightgreen.svg)](CONTRIBUTING.md#pull-requests)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](packages/nexusagent/pyproject.toml)
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -107,7 +111,8 @@ NexusHub is under active development. Work lands on feature branches and is merg
 - [x] **FastAPI gateway** — agent CRUD, chat with SSE streaming, API-key auth
 - [x] **Runs & traces** — full run history; synchronous and streamed runs store the complete per-step model/tool trace
 - [x] **Run analytics** — `/v1/stats`: outcomes, error rate, tokens, latency p50/p95
-- [x] **Production hardening** — Alembic migrations, per-key rate limits, provider retries, request ids, readiness probe, operator CLI
+- [x] **Production hardening** — Alembic migrations, per-key rate limits, provider retries, run time budgets, body size limits, request ids, readiness probe, operator CLI
+- [x] **Observability** — Prometheus metrics, structured JSON logs, committed OpenAPI contract
 - [x] **Self-hosting the gateway** — Docker image and docker compose (SQLite or PostgreSQL)
 - [ ] **RAG pipeline** — document ingestion, embeddings, pgvector retrieval
 - [ ] **Job queue** — Redis + arq async workers

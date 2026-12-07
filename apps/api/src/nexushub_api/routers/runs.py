@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import StreamingResponse
 from nexusagent import NexusAgentError
 
@@ -41,6 +41,17 @@ def _get_agent_or_404(session: SessionDep, agent_id: str) -> Agent:
     return agent
 
 
+def _run_budget(request: Request) -> float | None:
+    seconds = request.app.state.settings.run_timeout_seconds
+    return float(seconds) if seconds else None
+
+
+def _record_run(request: Request, run: Run, mode: str) -> None:
+    metrics = getattr(request.app.state, "metrics", None)
+    if metrics is not None:
+        metrics.record_run(run, mode)
+
+
 def _resolve_session(
     session: SessionDep, agent: Agent, session_id: str | None
 ) -> ChatSession | None:
@@ -60,7 +71,11 @@ def _resolve_session(
     responses={429: {"description": "Per-key run rate limit exceeded"}},
 )
 async def create_run(
-    agent_id: str, data: RunCreate, session: SessionDep, factory: ProviderFactoryDep
+    agent_id: str,
+    data: RunCreate,
+    request: Request,
+    session: SessionDep,
+    factory: ProviderFactoryDep,
 ) -> Run:
     agent = _get_agent_or_404(session, agent_id)
     chat_session = _resolve_session(session, agent, data.session_id)
@@ -81,11 +96,13 @@ async def create_run(
             text=data.input,
             chat_session=chat_session,
             provider_factory=factory,
+            max_run_seconds=_run_budget(request),
         )
     except NexusAgentError as exc:
         crud.mark_run_finished(session, run, error=str(exc))
         session.commit()
         session.refresh(run)
+        _record_run(request, run, "sync")
         return run
     except Exception as exc:
         # Never leave a run stuck in "running": record the failure, then
@@ -93,6 +110,7 @@ async def create_run(
         session.rollback()
         crud.mark_run_finished(session, run, error=f"internal error: {type(exc).__name__}")
         session.commit()
+        _record_run(request, run, "sync")
         raise
 
     if chat_session is not None:
@@ -114,6 +132,7 @@ async def create_run(
     )
     session.commit()
     session.refresh(run)
+    _record_run(request, run, "sync")
     return run
 
 
@@ -127,7 +146,11 @@ async def create_run(
     },
 )
 async def stream_run(
-    agent_id: str, data: RunCreate, session: SessionDep, factory: ProviderFactoryDep
+    agent_id: str,
+    data: RunCreate,
+    request: Request,
+    session: SessionDep,
+    factory: ProviderFactoryDep,
 ) -> StreamingResponse:
     """Execute a run and stream engine events over SSE.
 
@@ -146,13 +169,18 @@ async def stream_run(
 
     try:
         engine_agent, prior = prepare_agent_run(
-            session, agent_row=agent, chat_session=chat_session, provider_factory=factory
+            session,
+            agent_row=agent,
+            chat_session=chat_session,
+            provider_factory=factory,
+            max_run_seconds=_run_budget(request),
         )
         await seed_memory(engine_agent, prior)
     except NexusAgentError as exc:
         # Configuration problems surface as a failed run, like the sync path.
         crud.mark_run_finished(session, run, error=str(exc))
         session.commit()
+        _record_run(request, run, "stream")
         failure = sse("run_failed", json.dumps({"run_id": run.id, "error": str(exc)}))
         return StreamingResponse(
             iter([failure]), media_type="text/event-stream", headers=stream_headers(run)
@@ -167,6 +195,7 @@ async def stream_run(
             engine_agent=engine_agent,
             prior=prior,
             text=data.input,
+            on_finished=lambda finished: _record_run(request, finished, "stream"),
         ),
         media_type="text/event-stream",
         headers=stream_headers(run),

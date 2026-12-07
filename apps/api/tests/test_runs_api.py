@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from nexusagent import ProviderAuthError
 
-from conftest import FakeProvider
+from api_fakes import FakeProvider
 
 
 def test_run_without_session_completes(fake_provider_client, headers, agent):

@@ -1,6 +1,6 @@
 > [!WARNING]
 > **وضعیت: آلفا — در حال توسعه‌ی فعال، آماده‌ی استفاده در پروداکشن نیست.**
-> **روی `main` منتشر شده:** موتور `nexusagent` (tool calling، memory، streaming، tracing، retry خودکار provider) · ابزارهای داخلی · گیت‌وی FastAPI (CRUD ایجنت، چت SSE، احراز هویت API-key، محدودیت نرخ، آمار اجراها) · اجراها و trace هر مرحله · مهاجرت نسخه‌دار اسکیما · ایمیج Docker و docker compose برای گیت‌وی (SQLite یا PostgreSQL).
+> **روی `main` منتشر شده:** موتور `nexusagent` (tool calling، memory، streaming، tracing، retry خودکار provider) · ابزارهای داخلی · گیت‌وی FastAPI (CRUD ایجنت، چت SSE، احراز هویت API-key، محدودیت نرخ، آمار اجراها، متریک Prometheus، لاگ JSON) · اجراها و trace هر مرحله · مهاجرت نسخه‌دار اسکیما · ایمیج Docker و docker compose برای گیت‌وی (SQLite یا PostgreSQL).
 > **در نقشه‌ی راه — هنوز روی `main` پیاده‌سازی نشده:** پایپ‌لاین RAG (pgvector) · صف کار Redis + arq · موتور eval · داشبورد Next.js.
 > نمودار معماری در ادامه، *هدف* نهایی را نشان می‌دهد؛ هر موردِ تیک‌نخورده در بخش وضعیت و نقشه‌ی راه هنوز پیاده‌سازی نشده است. این پروژه را به‌عنوان یک محصول کامل مستقر نکنید.
 
@@ -14,6 +14,10 @@
 
 [![engine-ci](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/engine-ci.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/engine-ci.yml)
 [![api-ci](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/api-ci.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/api-ci.yml)
+[![codeql](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/codeql.yml/badge.svg)](https://github.com/Abolfazlrwm/NexusHub/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/Abolfazlrwm/NexusHub?sort=semver)](https://github.com/Abolfazlrwm/NexusHub/releases)
+[![Container](https://img.shields.io/badge/ghcr.io-nexushub--api-2496ED?logo=docker&logoColor=white)](https://github.com/Abolfazlrwm/NexusHub/pkgs/container/nexushub-api)
+[![Coverage ≥ 90%](https://img.shields.io/badge/coverage-%E2%89%A5%2090%25%20enforced-brightgreen.svg)](CONTRIBUTING.md#pull-requests)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](packages/nexusagent/pyproject.toml)
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -103,7 +107,8 @@ NexusHub در حال توسعه‌ی فعال است. کارها روی feature 
 - [x] **گیت‌وی FastAPI** — مدیریت agent ها، چت با استریم SSE، احراز هویت با API key
 - [x] **اجراها و trace ها** — تاریخچه‌ی کامل اجراها؛ اجراهای همگام و استریم‌شده هر دو trace کاملِ هر مرحله را ذخیره می‌کنند
 - [x] **آمار اجراها** — `/v1/stats`: نتیجه‌ها، نرخ خطا، توکن‌ها، تأخیر p50/p95
-- [x] **سخت‌سازی برای پروداکشن** — مهاجرت Alembic، محدودیت نرخ برای هر کلید، retry در provider، شناسه‌ی درخواست، readiness probe، CLI مدیریتی
+- [x] **سخت‌سازی برای پروداکشن** — مهاجرت Alembic، محدودیت نرخ برای هر کلید، retry در provider، سقف زمانی هر اجرا، محدودیت حجم درخواست، شناسه‌ی درخواست، readiness probe، CLI مدیریتی
+- [x] **مشاهده‌پذیری** — متریک‌های Prometheus، لاگ ساخت‌یافته‌ی JSON، قرارداد OpenAPI ثبت‌شده در مخزن
 - [x] **خودمیزبانی گیت‌وی** — ایمیج Docker و docker compose (SQLite یا PostgreSQL)
 - [ ] **پایپ‌لاین RAG** — دریافت سند، امبدینگ، بازیابی با pgvector
 - [ ] **صف کار** — ورکرهای async با Redis + arq

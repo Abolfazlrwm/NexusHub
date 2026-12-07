@@ -62,6 +62,8 @@ jobs:
             --verify-tag --notes-from-tag
 
   image:
+    # Third-party actions are pinned to commit SHAs: this job holds a token
+    # that can publish packages. Dependabot keeps the pins current.
     name: Publish the gateway image to GHCR
     runs-on: ubuntu-latest
     permissions:
@@ -78,16 +80,16 @@ jobs:
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "tags=${image}:${version},${image}:${version%.*},${image}:latest" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
       - name: Build and push (SQLite + PostgreSQL drivers)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           push: true

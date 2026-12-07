@@ -8,7 +8,7 @@ import contextlib
 from nexusagent import ChatResult, ProviderEvent, Usage
 from sqlmodel import Session
 
-from conftest import FakeProvider
+from api_fakes import FakeProvider
 from nexushub_api import crud
 from nexushub_api.db import engine_from_settings, init_db
 from nexushub_api.deps import get_provider_factory

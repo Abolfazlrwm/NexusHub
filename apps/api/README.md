@@ -48,6 +48,7 @@ through `/readyz`. Any argument other than `serve` is passed to the CLI:
 | `nexushub-api list-keys` | Id, prefix, status, last use — never secrets |
 | `nexushub-api revoke-key ID` | Revoke (refuses the last active key) |
 | `nexushub-api migrate [--check]` | Apply pending migrations; `--check` exits 1 if any are pending |
+| `nexushub-api openapi [-o FILE]` | Print the OpenAPI schema (deterministic JSON) |
 | `nexushub-api serve [--host --port --workers]` | Run uvicorn |
 
 Every command accepts `--database-url` to override `NEXUS_DATABASE_URL`.
@@ -63,6 +64,12 @@ All settings are `NEXUS_`-prefixed environment variables (or a `.env` file):
 | `NEXUS_ALLOW_KEY_BOOTSTRAP` | `true` | Allow the unauthenticated first key while no key was ever issued |
 | `NEXUS_RATE_LIMIT_PER_MINUTE` | `600` | Authenticated requests per minute per key (`0` disables) |
 | `NEXUS_RUN_RATE_LIMIT_PER_MINUTE` | `60` | Run creations per minute per key (`0` disables) |
+| `NEXUS_RUN_TIMEOUT_SECONDS` | `600` | Wall-clock budget per run, model and tool calls included (`0` disables) |
+| `NEXUS_MAX_REQUEST_BYTES` | `1048576` | Larger request bodies get `413` before they are read (`0` disables) |
+| `NEXUS_METRICS_ENABLED` | `false` | Expose Prometheus metrics at `/metrics` |
+| `NEXUS_METRICS_TOKEN` | — | If set, `/metrics` requires `Authorization: Bearer <token>` |
+| `NEXUS_LOG_FORMAT` | `text` | `json` for one JSON object per log line (`nexushub-api serve`) |
+| `NEXUS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` (`nexushub-api serve`) |
 | `NEXUS_DEBUG` | `false` | Include exception text in 500 envelopes |
 | `NEXUS_CORS_ORIGINS` | localhost:3000 | Browser origins allowed to call the API (JSON list) |
 | `NEXUS_DEFAULT_PAGE_SIZE` | `20` | Page size when a request omits `limit` |
@@ -108,7 +115,7 @@ Bearer API keys: `Authorization: Bearer nx_...`.
   replacement first. `nexushub-api create-key` recovers a locked-out
   deployment.
 - Missing or unknown keys answer `401`, revoked keys `403`, exhausted
-  rate limits `429` with `Retry-After`.
+  rate limits `429` with `Retry-After`, oversized bodies `413`.
 
 ## Endpoints
 
@@ -117,6 +124,7 @@ Bearer API keys: `Authorization: Bearer nx_...`.
 | `GET` | `/healthz` | Liveness (no auth) |
 | `GET` | `/readyz` | Readiness: database reachable, else `503` (no auth) |
 | `GET` | `/version` | Service version (no auth) |
+| `GET` | `/metrics` | Prometheus metrics (only when enabled; optional bearer token) |
 | `POST` | `/v1/api-keys` | Create a key (bootstrap rule above) |
 | `GET` / `DELETE` | `/v1/api-keys[/{id}]` | List / revoke keys |
 | `GET` | `/v1/providers` | Provider names accepted in `agent.provider` |
@@ -167,12 +175,30 @@ replays that transcript before executing — on the streaming endpoint too.
   production, as with any schema change.
 - **Health.** `/healthz` is pure liveness; `/readyz` checks the database
   and is what the container healthcheck uses.
+- **Metrics.** With `NEXUS_METRICS_ENABLED=true`, `/metrics` exposes
+  `nexushub_http_requests_total` and `nexushub_http_request_duration_seconds`
+  (by method, route *template* and status), `nexushub_runs_total` (by status
+  and mode), `nexushub_run_duration_seconds`, `nexushub_run_tokens_total`,
+  `nexushub_rate_limited_requests_total` and `nexushub_build_info`. Metrics
+  are per process; scrape each worker (the image runs one by default).
+- **Logs.** `NEXUS_LOG_FORMAT=json` makes `nexushub-api serve` emit one JSON
+  object per line; access lines carry `request_id`, `method`, `path`,
+  `status` and `duration_ms` as fields.
+- **Time budget.** Every run is bounded by `NEXUS_RUN_TIMEOUT_SECONDS`; a run
+  over budget is stored as `failed` ("run exceeded its time budget").
+- **API contract.** `docs-site/openapi.json` is the committed schema; a test
+  fails when the code drifts from it (`make openapi` regenerates it).
 
 ## Design notes
 
-- **Error envelope**: every error is
-  `{"error": {"code": "...", "message": "...", "request_id": "..."}}` —
+- **Error envelope**: every error — including framework errors such as
+  `404` for unknown routes, `405` and `413` — is
+  `{"error": {"code": "...", "message": "...", "request_id": "..."}}`;
   clients read `code`.
+- **Response headers**: every response carries `X-Request-ID`,
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+  `Referrer-Policy: no-referrer`; `/v1` responses default to
+  `Cache-Control: no-store`.
 - **Engine failures are upstream**: `NexusAgentError` maps to `502`;
   configuration mistakes map to `500` (deployment problem, not client's).
 - **Dependency seams**: settings come from `app.state`, the provider factory

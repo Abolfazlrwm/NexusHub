@@ -152,7 +152,17 @@ The shipped gateway keeps the HTTP layer deliberately thin over the runtime:
   `Retry-After`.
 - **Operability.** Every response carries `X-Request-ID` (also in error
   envelopes and the access log); `/readyz` checks the database; the
-  container runs as a non-root user with a healthcheck.
+  container runs as a non-root user with a healthcheck. Opt-in Prometheus
+  metrics label HTTP series by route template (taken from the OpenAPI
+  schema, so ids never become labels); `nexushub-api serve` can log JSON
+  lines.
+- **Bounded work.** Request bodies are capped before parsing, and every run
+  has a wall-clock budget enforced by the engine
+  (`AgentConfig.max_run_seconds`) across provider streaming and tool
+  execution, so no request can hold a worker indefinitely.
+- **Contract discipline.** The OpenAPI document is committed
+  (`docs-site/openapi.json`) and checked in CI, and framework-level errors
+  (404, 405, 413) use the same error envelope as the application's own.
 
 ## Security notes
 

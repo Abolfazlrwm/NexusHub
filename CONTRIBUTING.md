@@ -57,7 +57,10 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 
 - Target `main`; feature branches are merged with `--no-ff`
 - Add or adjust tests for every behaviour change
-- All CI checks (ruff, mypy, pytest on both packages) must pass
+- All CI checks must pass: ruff, mypy, pytest with coverage ≥ 90% (both
+  packages, Python 3.10–3.13 and Windows), the PostgreSQL suite, the
+  container smoke test and CodeQL
+- API changes regenerate the committed schema with `make openapi`
 - Update docs / README when behaviour or public APIs change; add a
   CHANGELOG entry under `Unreleased` for user-visible changes
 

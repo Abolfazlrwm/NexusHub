@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from conftest import FakeProvider, text_result, tool_result
+from engine_fakes import FakeProvider, text_result, tool_result
 from nexusagent.agents import Agent
 from nexusagent.config import AgentConfig
 from nexusagent.exceptions import ConfigurationError, ProviderAuthError
