@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
 from .db import dispose_engine, engine_from_settings, init_db
 from .errors import register_exception_handlers
-from .middleware import RequestContextMiddleware
+from .middleware import BodySizeLimitMiddleware, RequestContextMiddleware
 from .ratelimit import RateLimiter
 from .routers import agents, api_keys, catalog, health, runs, sessions, stats
 from .settings import Settings
@@ -62,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Outermost user middleware: every response it sees gets a request id.
     # Unhandled-exception 500s are produced outside it (by Starlette's
     # ServerErrorMiddleware); their handler adds the header itself.
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
     app.add_middleware(RequestContextMiddleware)
 
     register_exception_handlers(app)

@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from nexusagent import ConfigurationError, NexusAgentError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -88,9 +89,26 @@ def _envelope(code: str, message: str, request: Request | None = None) -> dict[s
 def _describe_validation_error(exc: RequestValidationError) -> str:
     parts = []
     for error in exc.errors():
+        if error.get("type") == "json_invalid":
+            parts.append("body: request body is not valid JSON")
+            continue
         loc = ".".join(str(item) for item in error.get("loc", ()) if item != "body")
         parts.append(f"{loc or 'request'}: {error.get('msg', 'invalid value')}")
     return "; ".join(parts)
+
+
+#: Error codes for HTTP errors raised by the framework itself (unknown
+#: routes, wrong methods, oversized bodies, unparsable requests).
+_HTTP_ERROR_CODES = {
+    400: "invalid_request",
+    401: "unauthorized",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    413: "payload_too_large",
+    415: "unsupported_media_type",
+    429: "rate_limited",
+}
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -102,6 +120,18 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content=_envelope(exc.code, str(exc), request),
             headers=exc.headers or None,
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        # Framework-raised errors (404 for unknown routes, 405, 413, ...)
+        # would otherwise answer FastAPI's bare {"detail": ...} shape.
+        code = _HTTP_ERROR_CODES.get(exc.status_code, "http_error")
+        message = exc.detail if isinstance(exc.detail, str) else code.replace("_", " ")
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_envelope(code, message.lower(), request),
+            headers=getattr(exc, "headers", None),
         )
 
     @app.exception_handler(RequestValidationError)

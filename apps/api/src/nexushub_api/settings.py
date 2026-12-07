@@ -33,5 +33,7 @@ class Settings(BaseSettings):
     auto_migrate: bool = True
     #: Authenticated requests per minute per API key (0 disables).
     rate_limit_per_minute: int = Field(default=600, ge=0)
+    #: Largest accepted request body in bytes; larger bodies get 413 (0 disables).
+    max_request_bytes: int = Field(default=1_048_576, ge=0)
     #: Run creations (sync or streamed) per minute per API key (0 disables).
     run_rate_limit_per_minute: int = Field(default=60, ge=0)
