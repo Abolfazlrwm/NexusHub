@@ -19,7 +19,8 @@ def test_revoked_key_is_403(client, headers):
     key_id = keys[0]["id"]
     # A second active key must exist: the last active key cannot be revoked.
     client.post("/v1/api-keys", json={"name": "spare"}, headers=headers)
-    assert client.delete(f"/v1/api-keys/{key_id}", headers=headers).status_code == 204
+    response = client.delete(f"/v1/api-keys/{key_id}", headers=headers)
+    assert response.status_code == 204
     response = client.get("/v1/agents", headers=headers)
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "forbidden"
@@ -48,7 +49,8 @@ def test_revoking_keys_never_reopens_bootstrap(client, headers):
     spare = client.post("/v1/api-keys", json={"name": "spare"}, headers=headers).json()
     spare_headers = {"Authorization": f"Bearer {spare['key']}"}
     original = client.get("/v1/api-keys", headers=headers).json()[0]
-    assert client.delete(f"/v1/api-keys/{original['id']}", headers=spare_headers).status_code == 204
+    response = client.delete(f"/v1/api-keys/{original['id']}", headers=spare_headers)
+    assert response.status_code == 204
 
     response = client.post("/v1/api-keys", json={"name": "intruder"})
     assert response.status_code == 401

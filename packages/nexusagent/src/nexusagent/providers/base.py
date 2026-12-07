@@ -53,11 +53,13 @@ class ChatProvider(Protocol):
         messages: list[Message],
         tools: list[dict[str, Any]] | None = None,
         **overrides: Any,
-    ) -> ChatResult: ...
+    ) -> ChatResult:
+        """Perform one non-streaming chat completion."""
 
     def stream(
         self,
         messages: list[Message],
         tools: list[dict[str, Any]] | None = None,
         **overrides: Any,
-    ) -> AsyncIterator[ProviderEvent]: ...
+    ) -> AsyncIterator[ProviderEvent]:
+        """Stream one chat completion as ``text_delta`` events, then ``done``."""

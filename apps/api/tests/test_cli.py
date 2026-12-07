@@ -20,7 +20,8 @@ def run_cli(database_url, *args):
 
 
 def test_create_key_prints_a_working_key(database_url, capsys):
-    assert run_cli(database_url, "create-key", "ops") == 0
+    exit_code = run_cli(database_url, "create-key", "ops")
+    assert exit_code == 0
     plaintext = capsys.readouterr().out.strip()
     assert plaintext.startswith("nx_")
 
@@ -36,7 +37,8 @@ def test_create_key_prints_a_working_key(database_url, capsys):
 def test_list_keys_never_prints_secrets(database_url, capsys):
     run_cli(database_url, "create-key", "first")
     plaintext = capsys.readouterr().out.strip()
-    assert run_cli(database_url, "list-keys") == 0
+    exit_code = run_cli(database_url, "list-keys")
+    assert exit_code == 0
     listing = capsys.readouterr().out
     assert "first" in listing
     assert "active" in listing
@@ -44,7 +46,8 @@ def test_list_keys_never_prints_secrets(database_url, capsys):
 
 
 def test_list_keys_on_empty_database(database_url, capsys):
-    assert run_cli(database_url, "list-keys") == 0
+    exit_code = run_cli(database_url, "list-keys")
+    assert exit_code == 0
     assert "no api keys" in capsys.readouterr().out
 
 
@@ -61,8 +64,11 @@ def test_revoke_key_rules(database_url, capsys):
     with Session(engine_from_settings(settings)) as session:
         first, second = (key.id for key in crud.list_api_keys(session))
 
-    assert run_cli(database_url, "revoke-key", first) == 0
+    exit_code = run_cli(database_url, "revoke-key", first)
+    assert exit_code == 0
     # The remaining key is the last active one and is protected.
-    assert run_cli(database_url, "revoke-key", second) == 1
+    exit_code = run_cli(database_url, "revoke-key", second)
+    assert exit_code == 1
     assert "last active" in capsys.readouterr().err
-    assert run_cli(database_url, "revoke-key", "missing") == 1
+    exit_code = run_cli(database_url, "revoke-key", "missing")
+    assert exit_code == 1

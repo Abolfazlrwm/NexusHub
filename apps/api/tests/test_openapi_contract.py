@@ -25,7 +25,8 @@ def test_openapi_snapshot_is_current(tmp_path):
 
 def test_cli_writes_the_schema(tmp_path):
     target = tmp_path / "schema.json"
-    assert main(["--database-url", f"sqlite:///{tmp_path}/c.db", "openapi", "-o", str(target)]) == 0
+    exit_code = main(["--database-url", f"sqlite:///{tmp_path}/c.db", "openapi", "-o", str(target)])
+    assert exit_code == 0
     text = target.read_text(encoding="utf-8")
     assert '"/v1/agents"' in text
     assert '"/metrics"' not in text
