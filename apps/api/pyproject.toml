@@ -27,6 +27,7 @@ dependencies = [
   "alembic>=1.13",
   "fastapi>=0.115",
   "nexusagent>=0.2.0,<0.3",
+  "prometheus-client>=0.20",
   "pydantic-settings>=2.6",
   "sqlmodel>=0.0.22",
   "uvicorn>=0.30",

@@ -19,6 +19,7 @@ from sqlmodel import Session
 from . import crud
 from .db import engine_from_settings, open_session
 from .errors import ForbiddenError, RateLimitedError, UnauthorizedError
+from .metrics import GatewayMetrics
 from .models import ApiKey, utcnow
 from .pagination import clamp_pagination
 from .ratelimit import RateLimiter, retry_after_header
@@ -113,15 +114,23 @@ def check_api_key(credentials: CredentialsDep, session: SessionDep) -> ApiKey:
     return key
 
 
-def _enforce(limiter: RateLimiter | None, key: ApiKey, what: str) -> None:
+def _enforce(
+    limiter: RateLimiter | None, key: ApiKey, what: str, metrics: GatewayMetrics | None
+) -> None:
     if limiter is None:
         return
     wait = limiter.acquire(key.id)
     if wait is not None:
+        if metrics is not None:
+            metrics.rate_limited.labels(budget=what).inc()
         raise RateLimitedError(
             f"{what} rate limit of {limiter.per_minute}/minute exceeded for this api key",
             headers={"Retry-After": retry_after_header(wait)},
         )
+
+
+def _metrics(request: Request) -> GatewayMetrics | None:
+    return getattr(request.app.state, "metrics", None)
 
 
 def require_api_key(
@@ -129,7 +138,8 @@ def require_api_key(
 ) -> ApiKey:
     """Authenticate the caller and charge the per-key request budget."""
     key = check_api_key(credentials, session)
-    _enforce(getattr(request.app.state, "request_limiter", None), key, "request")
+    state = request.app.state
+    _enforce(getattr(state, "request_limiter", None), key, "request", _metrics(request))
     return key
 
 
@@ -138,5 +148,5 @@ ApiKeyDep = Annotated[ApiKey, Depends(require_api_key)]
 
 def charge_run_budget(request: Request, key: ApiKeyDep) -> ApiKey:
     """Additionally charge the (smaller) per-key run-creation budget."""
-    _enforce(getattr(request.app.state, "run_limiter", None), key, "run")
+    _enforce(getattr(request.app.state, "run_limiter", None), key, "run", _metrics(request))
     return key

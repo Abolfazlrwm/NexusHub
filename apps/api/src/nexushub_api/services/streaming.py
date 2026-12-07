@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import anyio
@@ -61,8 +61,13 @@ async def stream_run_events(
     engine_agent: Agent,
     prior: list[EngineMessage],
     text: str,
+    on_finished: Callable[[Run], None] | None = None,
 ) -> AsyncIterator[str]:
-    """Execute ``engine_agent`` and yield SSE frames, recording the outcome."""
+    """Execute ``engine_agent`` and yield SSE frames, recording the outcome.
+
+    ``on_finished`` is called once with the run row after it reached its
+    terminal state (used for metrics); its failures never affect the stream.
+    """
     terminal = False
     try:
         async for event in engine_agent.run_stream(text):
@@ -109,6 +114,11 @@ async def stream_run_events(
     finally:
         with anyio.CancelScope(shield=True):
             await close_provider(engine_agent)
+        if terminal and on_finished is not None:
+            try:
+                on_finished(run)
+            except Exception:  # pragma: no cover - observability must not break runs
+                logger.exception("run finish hook failed for %s", run.id)
 
 
 def stream_headers(run: Run) -> dict[str, Any]:
