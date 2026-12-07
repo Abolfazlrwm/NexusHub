@@ -1,4 +1,4 @@
-.PHONY: help install install-api test test-api lint lint-all typecheck typecheck-api check check-all build run-api migrate migration docker-build compose-up
+.PHONY: help install install-api test test-api lint lint-all typecheck typecheck-api check check-all build run-api migrate migration openapi docker-build compose-up
 
 help:  ## Show available tasks
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -45,6 +45,9 @@ migrate:  ## Apply pending gateway schema migrations (NEXUS_DATABASE_URL)
 
 migration:  ## Autogenerate a gateway migration: make migration m="add foo column"
 	cd apps/api && nexushub-api migrate && alembic revision --autogenerate -m "$(m)"
+
+openapi:  ## Regenerate the committed OpenAPI snapshot (docs-site/openapi.json)
+	nexushub-api openapi -o docs-site/openapi.json
 
 docker-build:  ## Build the gateway container image
 	docker build -t nexushub-api:local .

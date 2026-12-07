@@ -94,6 +94,20 @@ def _migrate(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _openapi(settings: Settings, args: argparse.Namespace) -> int:
+    from .main import create_app
+    from .openapi import render_openapi
+
+    document = render_openapi(create_app(settings))
+    if args.output:
+        with open(args.output, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(document)
+        print(f"wrote {args.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(document)
+    return 0
+
+
 def _serve(settings: Settings, args: argparse.Namespace) -> int:
     import os
 
@@ -145,6 +159,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="only report; exit 1 if migrations are pending (for CI / deploy gates)",
     )
     migrate.set_defaults(handler=_migrate)
+
+    openapi = commands.add_parser("openapi", help="print the OpenAPI schema (JSON)")
+    openapi.add_argument("--output", "-o", help="write to this file instead of stdout")
+    openapi.set_defaults(handler=_openapi)
 
     serve = commands.add_parser("serve", help="run the gateway with uvicorn")
     serve.add_argument("--host", default="127.0.0.1")
