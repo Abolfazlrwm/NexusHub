@@ -86,13 +86,23 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, send_with_id)
         finally:
+            duration_ms = round((time.perf_counter() - started) * 1000, 1)
+            method = scope.get("method", "-")
+            path = scope.get("path", "-")
             access_log.info(
                 "%s %s %s %.1fms request_id=%s",
-                scope.get("method", "-"),
-                scope.get("path", "-"),
+                method,
+                path,
                 status_holder["status"],
-                (time.perf_counter() - started) * 1000,
+                duration_ms,
                 request_id,
+                extra={
+                    "request_id": request_id,
+                    "method": method,
+                    "path": path,
+                    "status": status_holder["status"],
+                    "duration_ms": duration_ms,
+                },
             )
 
 

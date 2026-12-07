@@ -23,6 +23,7 @@ from sqlmodel import Session
 from . import __version__, crud
 from .db import engine_from_settings, init_db
 from .errors import ApiError
+from .logging_config import build_log_config
 from .migrate import current_revision, head_revision, upgrade_database
 from .services import issue_api_key, revoke_api_key
 from .settings import Settings
@@ -108,6 +109,9 @@ def _serve(settings: Settings, args: argparse.Namespace) -> int:
         port=args.port,
         workers=args.workers,
         proxy_headers=True,
+        log_config=build_log_config(settings.log_format, settings.log_level),
+        # The gateway's own nexushub_api.access log replaces uvicorn's.
+        access_log=False,
     )
     return 0
 
