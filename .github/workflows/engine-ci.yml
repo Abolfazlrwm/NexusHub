@@ -41,6 +41,15 @@ jobs:
         working-directory: packages/nexusagent
         run: mypy src
 
-      - name: Test (pytest)
+      - name: Test with coverage (pytest, fails under 90%)
         working-directory: packages/nexusagent
-        run: pytest -q
+        shell: bash
+        run: pytest -q --cov --cov-report=term --cov-report=xml
+
+      - name: Coverage summary
+        shell: bash  # also on the Windows runner
+        if: always() && hashFiles('packages/nexusagent/coverage.xml') != ''
+        working-directory: packages/nexusagent
+        run: |
+          echo "### Coverage — ${{ github.job }} (py${{ matrix.python-version }})" >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
