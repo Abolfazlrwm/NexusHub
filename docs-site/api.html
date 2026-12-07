@@ -27,7 +27,7 @@
 
   <h1>API reference</h1>
   <p class="lead">The HTTP surface of <code>nexushub_api</code> as of
-  <strong>v0.3.0</strong>. The live OpenAPI schema is served by the gateway
+  <strong>v0.4.0</strong>. The live OpenAPI schema is served by the gateway
   itself at <code>/docs</code> (Swagger UI) and <code>/openapi.json</code>; a
   snapshot of the released contract is published here as
   <a href="openapi.json">openapi.json</a> for client generators.</p>
@@ -56,6 +56,7 @@
       <tr><td><span class="method get">GET</span></td><td><code>/healthz</code></td><td>open</td><td>Liveness probe</td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/readyz</code></td><td>open</td><td>Readiness: database reachable, else <code>503</code></td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/version</code></td><td>open</td><td>Gateway version</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/metrics</code></td><td>off by default; optional token</td><td>Prometheus metrics (<code>NEXUS_METRICS_ENABLED</code>)</td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/v1/providers</code></td><td>key</td><td>Provider names accepted in <code>agent.provider</code></td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/v1/tools</code></td><td>key</td><td>Built-in tools with their JSON-Schema arguments</td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/v1/stats</code></td><td>key</td><td>Run counts, error rate, token totals, latency mean/p50/p95/max; <code>?agent_id=</code>, <code>?since=</code></td></tr>
@@ -139,7 +140,9 @@
 
   <p><code>error.code</code> is a stable machine-readable identifier
   (<code>not_found</code>, <code>invalid_request</code>, …);
-  <code>error.message</code> is for humans. Validation errors are funnelled
+  <code>error.message</code> is for humans. Framework errors (<code>404</code>
+  for unknown routes, <code>405</code>, <code>413 payload_too_large</code> for
+  bodies above <code>NEXUS_MAX_REQUEST_BYTES</code>) and validation errors are funnelled
   through the same shape, and <code>NEXUS_DEBUG=true</code> additionally
   includes exception text in 500 responses. <code>request_id</code> matches
   the <code>X-Request-ID</code> response header and the gateway's access

@@ -87,6 +87,17 @@ instead of retrying too early. Authentication and other client errors are
 never retried, and a stream is only retried before its first byte, so
 `text_delta` events are never duplicated.
 
+## Time budget
+
+`AgentConfig(max_run_seconds=...)` bounds a whole run — provider streaming,
+tool execution and the consumer's own pace — and raises `RunTimeoutError`
+when it is exceeded. A timeout during tool execution still answers every
+requested call in memory, so the conversation stays valid for reuse.
+
+```python
+agent = Agent(provider=provider, config=AgentConfig(max_run_seconds=60))
+```
+
 ## Tools
 
 ```python
