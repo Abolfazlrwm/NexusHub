@@ -32,6 +32,14 @@ English · [فارسی](README.fa.md)
 
 ---
 
+**Start with the right package.** This workspace contains its own
+[`nexusagent` distribution](packages/nexusagent/pyproject.toml). The
+[FastAPI gateway](apps/api/pyproject.toml) declares the compatible version range.
+Use the local editable install in the quickstart, in a separate environment.
+The [standalone `nexusagent-runtime`](https://github.com/Abolfazlrwm/nexusagent)
+shares the Python import name, not the distribution name. Do not install
+both in the same environment or assume they are interchangeable.
+
 ## What is NexusHub?
 
 NexusHub is an open-source, **self-hosted platform for building, running and managing AI agents** — think Dify or LangSmith, but lighter, simpler, and entirely on your own infrastructure.

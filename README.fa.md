@@ -28,6 +28,12 @@
 
 ---
 
+**کدام بسته را نصب کنم؟** در این پروژه بستهٔ محلی
+[`nexusagent`](packages/nexusagent/pyproject.toml) همراه کد است. [درگاه FastAPI](apps/api/pyproject.toml)
+بازهٔ نسخه‌های سازگار را مشخص می‌کند. نصب محلی را در محیط مجزا انجام بده.
+[کتابخانهٔ مستقل](https://github.com/Abolfazlrwm/nexusagent) با نام `nexusagent-runtime`
+توزیع می‌شود و فقط نام import مشترک است. این دو بسته را در یک محیط نصب نکن.
+
 ## NexusHub چیست؟
 
 NexusHub یک پلتفرم متن‌باز و **self-hosted برای ساخت، اجرا و مدیریت AI Agent** ها است — چیزی شبیه Dify یا LangSmith، ولی سبک‌تر، ساده‌تر و کاملاً روی زیرساخت خودت.
