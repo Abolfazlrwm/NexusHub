@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
 from nexusagent.memory import InMemoryMemory
@@ -120,3 +122,29 @@ async def test_window_drops_whole_turns_rather_than_cutting_the_open_group() -> 
 def test_invalid_window_size_rejected() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         InMemoryMemory(max_messages=0)
+
+
+async def test_failed_bulk_iterator_leaves_the_window_intact() -> None:
+    memory = InMemoryMemory(max_messages=2)
+    await memory.extend([Message.user("initial"), Message.assistant("answer")])
+    before = await memory.messages()
+
+    def interrupted_batch() -> Iterator[Message]:
+        yield Message.user("partial")
+        raise RuntimeError("interrupted batch")
+
+    with pytest.raises(RuntimeError, match="interrupted batch"):
+        await memory.extend(interrupted_batch())
+    assert await memory.messages() == before
+
+
+async def test_extending_with_a_generator_keeps_only_the_final_window() -> None:
+    memory = InMemoryMemory(max_messages=2)
+    await memory.extend(Message.user(f"item {index}") for index in range(5))
+    assert [message.content for message in await memory.messages()] == ["item 3", "item 4"]
+
+
+@pytest.mark.parametrize("limit", [True, 1.5, float("nan")])
+def test_non_integer_limits_are_rejected(limit: object) -> None:
+    with pytest.raises(TypeError, match="max_messages"):
+        InMemoryMemory(max_messages=limit)  # type: ignore[arg-type]

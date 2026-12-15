@@ -20,8 +20,11 @@ class InMemoryMemory(BaseMemory):
     """
 
     def __init__(self, max_messages: int | None = None) -> None:
-        if max_messages is not None and max_messages < 1:
-            raise ValueError("max_messages must be at least 1")
+        if max_messages is not None:
+            if isinstance(max_messages, bool) or not isinstance(max_messages, int):
+                raise TypeError("max_messages must be an integer or None")
+            if max_messages < 1:
+                raise ValueError("max_messages must be at least 1")
         self._max_messages = max_messages
         self._messages: list[Message] = []
 
@@ -35,8 +38,10 @@ class InMemoryMemory(BaseMemory):
         self._trim()
 
     async def extend(self, messages: Iterable[Message]) -> None:
-        for message in messages:
-            self._messages.append(message)
+        # Materialize before mutating: if a generator fails partway through,
+        # a partial turn must not leak into history or bypass the window.
+        batch = list(messages)
+        self._messages.extend(batch)
         self._trim()
 
     async def messages(self) -> list[Message]:
