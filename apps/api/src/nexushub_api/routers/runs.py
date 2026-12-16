@@ -20,6 +20,7 @@ from .. import crud
 from ..deps import (
     PageParams,
     ProviderFactoryDep,
+    RunWindow,
     SessionDep,
     charge_run_budget,
     require_api_key,
@@ -205,6 +206,7 @@ async def stream_run(
 @router.get("/runs", response_model=Page[RunRead])
 def list_runs(
     params: PageParams,
+    window: RunWindow,
     session: SessionDep,
     agent_id: str | None = None,
     status: Literal["pending", "running", "completed", "failed"] | None = None,
@@ -213,10 +215,13 @@ def list_runs(
 ) -> Page[RunRead]:
     """Run history, filterable by agent, status and session.
 
+    Filter by creation time: ``since`` is inclusive and ``until`` exclusive.
+    Offsets are converted to UTC; times without an offset are UTC.
     ``order=desc`` returns the newest runs first (the usual view for a
     history page); the default stays oldest-first for compatibility.
     """
     limit, offset = params
+    since, until = window
     runs, total = crud.list_runs(
         session,
         agent_id,
@@ -225,6 +230,8 @@ def list_runs(
         status=status,
         chat_session_id=session_id,
         newest_first=order == "desc",
+        since=since,
+        until=until,
     )
     return Page(
         items=[RunRead.model_validate(run) for run in runs],

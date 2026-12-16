@@ -886,6 +886,18 @@
           },
           "tokens": {
             "$ref": "#/components/schemas/TokenTotals"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
           }
         },
         "required": [
@@ -1731,7 +1743,7 @@
     },
     "/v1/runs": {
       "get": {
-        "description": "Run history, filterable by agent, status and session.\n\n``order=desc`` returns the newest runs first (the usual view for a\nhistory page); the default stays oldest-first for compatibility.",
+        "description": "Run history, filterable by agent, status and session.\n\nFilter by creation time: ``since`` is inclusive and ``until`` exclusive.\nOffsets are converted to UTC; times without an offset are UTC.\n``order=desc`` returns the newest runs first (the usual view for a\nhistory page); the default stays oldest-first for compatibility.",
         "operationId": "list_runs_v1_runs_get",
         "parameters": [
           {
@@ -1826,6 +1838,44 @@
               "default": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "ISO 8601 creation time (inclusive).",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO 8601 creation time (inclusive).",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "ISO 8601 creation time (exclusive).",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO 8601 creation time (exclusive).",
+              "title": "Until"
             }
           }
         ],
@@ -2069,7 +2119,7 @@
     },
     "/v1/stats": {
       "get": {
-        "description": "Run volume, outcomes, token totals and latency percentiles.\n\nScope with ``agent_id`` and/or ``since`` (ISO-8601, compared against\nrun creation time). Latency is the wall-clock duration of finished runs.",
+        "description": "Run volume, outcomes, token totals and latency percentiles.\n\nScope with ``agent_id`` and/or a creation-time window. As in run history,\n``since`` is inclusive and ``until`` exclusive. Offsets are converted to UTC;\ntimes without an offset are UTC. Latency measures finished runs only.",
         "operationId": "run_stats_v1_stats_get",
         "parameters": [
           {
@@ -2089,6 +2139,7 @@
             }
           },
           {
+            "description": "ISO 8601 creation time (inclusive).",
             "in": "query",
             "name": "since",
             "required": false,
@@ -2102,7 +2153,27 @@
                   "type": "null"
                 }
               ],
+              "description": "ISO 8601 creation time (inclusive).",
               "title": "Since"
+            }
+          },
+          {
+            "description": "ISO 8601 creation time (exclusive).",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO 8601 creation time (exclusive).",
+              "title": "Until"
             }
           }
         ],

@@ -59,7 +59,7 @@
       <tr><td><span class="method get">GET</span></td><td><code>/metrics</code></td><td>off by default; optional token</td><td>Prometheus metrics (<code>NEXUS_METRICS_ENABLED</code>)</td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/v1/providers</code></td><td>key</td><td>Provider names accepted in <code>agent.provider</code></td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/v1/tools</code></td><td>key</td><td>Built-in tools with their JSON-Schema arguments</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/v1/stats</code></td><td>key</td><td>Run counts, error rate, token totals, latency mean/p50/p95/max; <code>?agent_id=</code>, <code>?since=</code></td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/stats</code></td><td>key</td><td>Run counts, error rate, token totals, latency mean/p50/p95/max; <code>?agent_id=</code>, <code>?since=</code>, <code>?until=</code></td></tr>
     </table>
   </div>
 
@@ -91,10 +91,19 @@
       <tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr>
       <tr><td><span class="method post">POST</span></td><td><code>/v1/agents/{agent_id}/runs</code></td><td>key</td><td>Synchronous run — returns the full record with the per-step trace</td></tr>
       <tr><td><span class="method post">POST</span></td><td><code>/v1/agents/{agent_id}/runs/stream</code></td><td>key</td><td>Streamed run over <strong>SSE</strong>; the stored run id is in the <code>X-Run-Id</code> header</td></tr>
-      <tr><td><span class="method get">GET</span></td><td><code>/v1/runs</code></td><td>key</td><td>Paginated run history; <code>?agent_id=</code>, <code>?status=</code>, <code>?session_id=</code>, <code>?order=asc|desc</code></td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/v1/runs</code></td><td>key</td><td>Paginated run history; <code>?agent_id=</code>, <code>?status=</code>, <code>?session_id=</code>, <code>?order=asc|desc</code>, <code>?since=</code>, <code>?until=</code></td></tr>
       <tr><td><span class="method get">GET</span></td><td><code>/v1/runs/{run_id}</code></td><td>key</td><td>One run: status, usage and the full per-step trace</td></tr>
     </table>
   </div>
+
+  <h3 id="run-window">Compare the same run window</h3>
+  <p>Filter by creation time. The start is inclusive and the end exclusive, so a run
+    on the boundary belongs to just one window. Use the same agent filter on both
+    requests, then compare <code>runs.total</code> with the history <code>total</code>.</p>
+  <pre><code>GET /v1/stats?since=2026-01-01T01:00:00Z&amp;until=2026-01-01T03:00:00Z
+GET /v1/runs?since=2026-01-01T01:00:00Z&amp;until=2026-01-01T03:00:00Z&amp;limit=25</code></pre>
+  <p>Times without an offset use UTC. Encode a plus sign as <code>%2B</code> in raw URLs.
+    Either bound can be omitted. Invalid or non-increasing windows return <code>422</code>.</p>
 
   <h3>Sessions &amp; messages</h3>
   <div class="table-wrap">

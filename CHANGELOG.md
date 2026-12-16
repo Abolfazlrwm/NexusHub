@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Run history and statistics accept the same optional creation-time bounds:
+  inclusive `since` and exclusive `until`. Statistics now include `until`.
+
+### Fixed
+
+- Naive timestamps on the stats endpoint are interpreted as UTC rather than
+  reaching the database without a timezone. Invalid windows return a 422 response.
+
 ## [0.4.0] - 2026-12-07
 
 Observability and bounded work: `nexushub-api 0.4.0`, `nexusagent 0.3.0`.
