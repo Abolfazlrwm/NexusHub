@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import ColumnElement, delete
 from sqlmodel import Session, col, func, select
 
 from .models import Agent, ApiKey, ChatSession, Message, Run, new_id, utcnow
@@ -250,6 +250,20 @@ def get_run(session: Session, run_id: str) -> Run | None:
     return session.get(Run, run_id)
 
 
+def _run_filters(
+    agent_id: str | None, since: datetime | None, until: datetime | None
+) -> list[ColumnElement[bool]]:
+    """Filter on indexed creation timestamps, not start or completion times."""
+    conditions: list[ColumnElement[bool]] = []
+    if agent_id is not None:
+        conditions.append(col(Run.agent_id) == agent_id)
+    if since is not None:
+        conditions.append(col(Run.created_at) >= since)
+    if until is not None:
+        conditions.append(col(Run.created_at) < until)
+    return conditions
+
+
 def list_runs(
     session: Session,
     agent_id: str | None,
@@ -259,10 +273,10 @@ def list_runs(
     status: str | None = None,
     chat_session_id: str | None = None,
     newest_first: bool = False,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> tuple[list[Run], int]:
-    conditions = []
-    if agent_id is not None:
-        conditions.append(col(Run.agent_id) == agent_id)
+    conditions = _run_filters(agent_id, since, until)
     if status is not None:
         conditions.append(col(Run.status) == status)
     if chat_session_id is not None:
@@ -280,29 +294,34 @@ def list_runs(
 
 
 def run_status_counts(
-    session: Session, *, agent_id: str | None, since: datetime | None
+    session: Session,
+    *,
+    agent_id: str | None,
+    since: datetime | None,
+    until: datetime | None = None,
 ) -> dict[str, int]:
     """Number of runs per status inside the window."""
-    query = select(Run.status, func.count()).group_by(col(Run.status))
-    if agent_id is not None:
-        query = query.where(col(Run.agent_id) == agent_id)
-    if since is not None:
-        query = query.where(col(Run.created_at) >= since)
+    query = (
+        select(Run.status, func.count())
+        .where(*_run_filters(agent_id, since, until))
+        .group_by(col(Run.status))
+    )
     return {status: int(count) for status, count in session.exec(query)}
 
 
 def finished_run_metrics(
-    session: Session, *, agent_id: str | None, since: datetime | None
+    session: Session,
+    *,
+    agent_id: str | None,
+    since: datetime | None,
+    until: datetime | None = None,
 ) -> list[tuple[Mapping[str, Any] | None, datetime | None, datetime | None]]:
     """``(usage, started_at, finished_at)`` of finished runs in the window.
 
     Only three small columns are loaded (never inputs, outputs or traces).
     """
     query = select(Run.usage, Run.started_at, Run.finished_at).where(
-        col(Run.status).in_(("completed", "failed"))
+        col(Run.status).in_(("completed", "failed")),
+        *_run_filters(agent_id, since, until),
     )
-    if agent_id is not None:
-        query = query.where(col(Run.agent_id) == agent_id)
-    if since is not None:
-        query = query.where(col(Run.created_at) >= since)
     return [(usage, started, finished) for usage, started, finished in session.exec(query)]

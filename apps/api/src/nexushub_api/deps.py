@@ -11,14 +11,14 @@ from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import Depends, Request, Security
+from fastapi import Depends, Query, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from nexusagent import ChatProvider, ProviderRegistry
 from sqlmodel import Session
 
 from . import crud
 from .db import engine_from_settings, open_session
-from .errors import ForbiddenError, RateLimitedError, UnauthorizedError
+from .errors import ApiError, ForbiddenError, RateLimitedError, UnauthorizedError
 from .metrics import GatewayMetrics
 from .models import ApiKey, utcnow
 from .pagination import clamp_pagination
@@ -76,6 +76,39 @@ def page_params(
 
 
 PageParams = Annotated[tuple[int, int], Depends(page_params)]
+
+
+def run_window(
+    since: Annotated[
+        datetime | None, Query(description="ISO 8601 creation time (inclusive).")
+    ] = None,
+    until: Annotated[
+        datetime | None, Query(description="ISO 8601 creation time (exclusive).")
+    ] = None,
+) -> tuple[datetime | None, datetime | None]:
+    """One half-open UTC window for history and stats, independent of server timezone."""
+
+    def utc(value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        try:
+            return value.astimezone(timezone.utc)
+        except OverflowError as exc:
+            raise ApiError(
+                "Run window is outside the UTC datetime range.",
+                status_code=422,
+                code="validation_error",
+            ) from exc
+
+    start, end = utc(since), utc(until)
+    if start is not None and end is not None and start >= end:
+        raise ApiError("since must precede until.", status_code=422, code="validation_error")
+    return start, end
+
+
+RunWindow = Annotated[tuple[datetime | None, datetime | None], Depends(run_window)]
 
 
 #: ``last_used_at`` is refreshed at most this often per key. Writing it on

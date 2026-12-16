@@ -38,6 +38,7 @@ class LatencySummary(BaseModel):
 class RunStats(BaseModel):
     agent_id: str | None
     since: datetime | None
+    until: datetime | None = None
     runs: RunCounts
     #: failed / (completed + failed); ``None`` when nothing has finished.
     error_rate: float | None
@@ -56,9 +57,13 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def compute_run_stats(
-    session: Session, *, agent_id: str | None = None, since: datetime | None = None
+    session: Session,
+    *,
+    agent_id: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> RunStats:
-    by_status = crud.run_status_counts(session, agent_id=agent_id, since=since)
+    by_status = crud.run_status_counts(session, agent_id=agent_id, since=since, until=until)
     counts = RunCounts(
         total=sum(by_status.values()),
         pending=by_status.get("pending", 0),
@@ -72,7 +77,7 @@ def compute_run_stats(
     tokens = TokenTotals()
     durations: list[float] = []
     for usage, started_at, finished_at in crud.finished_run_metrics(
-        session, agent_id=agent_id, since=since
+        session, agent_id=agent_id, since=since, until=until
     ):
         if usage:
             tokens.prompt += int(usage.get("prompt_tokens", 0) or 0)
@@ -93,6 +98,7 @@ def compute_run_stats(
     return RunStats(
         agent_id=agent_id,
         since=since,
+        until=until,
         runs=counts,
         error_rate=error_rate,
         tokens=tokens,

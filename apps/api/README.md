@@ -136,9 +136,29 @@ Bearer API keys: `Authorization: Bearer nx_...`.
 | `GET` | `/v1/sessions/{id}/messages` | Stored transcript (paginated) |
 | `POST` | `/v1/agents/{id}/runs` | Execute a run synchronously |
 | `POST` | `/v1/agents/{id}/runs/stream` | Execute a run, streaming SSE events |
-| `GET` | `/v1/runs` | Page runs; filters `agent_id`, `status`, `session_id`, `order=asc\|desc` |
+| `GET` | `/v1/runs` | Page runs; filters `agent_id`, `status`, `session_id`, `order=asc\|desc`, `since`, `until` |
 | `GET` | `/v1/runs/{id}` | Run detail with usage and full trace |
-| `GET` | `/v1/stats` | Run counts, error rate, tokens, latency p50/p95; filters `agent_id`, `since` |
+| `GET` | `/v1/stats` | Run counts, error rate, tokens, latency p50/p95; filters `agent_id`, `since`, `until` |
+
+### Compare the same run window
+
+Use identical filters to reconcile a count with the underlying runs. For example,
+these requests select runs **created** between 01:00 and 03:00 UTC on 1 January 2026:
+
+```http
+GET /v1/stats?since=2026-01-01T01:00:00Z&until=2026-01-01T03:00:00Z
+GET /v1/runs?since=2026-01-01T01:00:00Z&until=2026-01-01T03:00:00Z&limit=25&order=desc
+```
+
+- Compare `runs.total` with the history page's `total`, not its page length. Use the
+  same `agent_id` on both if needed. History-only filters such as `status` narrow
+  that page further. These are separate requests, not a transaction snapshot.
+- `since` includes its boundary. `until` excludes it. Omit either for an open end.
+  A run created at 03:00 belongs to the next window even if it finishes later.
+- A missing offset means UTC. An offset such as `2026-01-01T04:30:00+03:30`
+  denotes the same start; URL-encode the plus as `%2B` in a raw query string.
+  The response reports normalized UTC bounds. Invalid, equal or reversed bounds
+  return HTTP 422 with `error.code` set to `validation_error`.
 
 ### The run contract
 

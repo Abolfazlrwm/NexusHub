@@ -142,3 +142,85 @@ def test_stats_since_filter_and_unknown_agent(client, headers, agent, settings):
 @pytest.mark.parametrize("path", ["/v1/stats"])
 def test_stats_requires_auth(client, path):
     assert client.get(path).status_code == 401
+
+
+def _seed_window(settings, agent_id):
+    """One completed run per hour, spanning both endpoints of the test window."""
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    ids = []
+    with Session(engine_from_settings(settings)) as db:
+        row = db.get(AgentRow, agent_id)
+        for hour in range(4):
+            at = start + timedelta(hours=hour)
+            run = crud.create_run(db, agent=row, text_input=f"hour {hour}", chat_session_id=None)
+            run.created_at = at
+            crud.mark_run_running(db, run, at=at)
+            crud.mark_run_finished(db, run, output="ok", usage={"prompt_tokens": hour + 1})
+            run.finished_at = at + timedelta(milliseconds=100 * (hour + 1))
+            db.add(run)
+            ids.append(run.id)
+        db.commit()
+    return ids
+
+
+@pytest.mark.parametrize(
+    "since",
+    ["2026-01-01T04:30:00+03:30", "2025-12-31T20:00:00-05:00", "2026-01-01T01:00:00"],
+)
+def test_stats_compare_instants_not_local_clock_times(client, headers, agent, settings, since):
+    _seed_window(settings, agent["id"])
+    stats = client.get("/v1/stats", params={"since": since}, headers=headers).json()
+    assert stats["runs"]["total"] == 3
+    assert stats["tokens"]["total"] == 9
+    assert stats["latency_ms"]["count"] == 3
+    assert stats["latency_ms"]["mean"] == 300
+
+
+def test_one_window_for_history_pagination_and_analytics(client, headers, agent, settings):
+    ids = _seed_window(settings, agent["id"])
+    scope = {
+        "agent_id": agent["id"],
+        "since": "2026-01-01T04:30:00+03:30",
+        "until": "2026-01-01T03:00:00Z",
+    }
+    page = client.get(
+        "/v1/runs",
+        headers=headers,
+        params={**scope, "order": "desc", "status": "completed", "offset": 1, "limit": 1},
+    ).json()
+    assert page["total"] == 2
+    assert [row["id"] for row in page["items"]] == [ids[1]]
+    stats = client.get("/v1/stats", params=scope, headers=headers).json()
+    assert stats["runs"]["completed"] == page["total"]
+    assert stats["tokens"]["total"] == 5
+    assert stats["latency_ms"]["p95"] == 300
+    assert stats["until"] == "2026-01-01T03:00:00Z"
+
+
+def test_adjacent_windows_do_not_double_count_the_boundary(client, headers, agent, settings):
+    ids = _seed_window(settings, agent["id"])
+    instant = "2026-01-01T05:30:00+03:30"
+    left = client.get("/v1/runs", params={"until": instant}, headers=headers).json()
+    right = client.get("/v1/runs", params={"since": instant}, headers=headers).json()
+    assert [item["id"] for item in left["items"]] == ids[:2]
+    assert [item["id"] for item in right["items"]] == ids[2:]
+    before = client.get("/v1/stats", params={"until": instant}, headers=headers).json()
+    assert before["runs"]["total"] == 2
+    assert before["tokens"]["total"] == 3
+
+
+@pytest.mark.parametrize("path", ["/v1/runs", "/v1/stats"])
+@pytest.mark.parametrize(
+    "window",
+    [
+        {"since": "2026-01-01T04:30:00+03:30", "until": "2026-01-01T01:00:00Z"},
+        {"since": "2026-01-01T00:01:00Z", "until": "2026-01-01T00:00:00Z"},
+        {"until": "not-a-time"},
+        {"since": "0001-01-01T00:00:00+03:30"},
+        {"until": "9999-12-31T23:59:59-01:00"},
+    ],
+)
+def test_invalid_window_has_a_validation_envelope(client, headers, path, window):
+    response = client.get(path, headers=headers, params=window)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"

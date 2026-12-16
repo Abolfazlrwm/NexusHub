@@ -40,6 +40,11 @@ The [standalone `nexusagent-runtime`](https://github.com/Abolfazlrwm/nexusagent)
 shares the Python import name, not the distribution name. Do not install
 both in the same environment or assume they are interchangeable.
 
+**Match a dashboard number to its runs.** Use the same `since` and `until`
+on `/v1/stats` and `/v1/runs`. The [two-hour example](apps/api/README.md#compare-the-same-run-window)
+shows how to include the first instant, exclude the last, and compare adjacent windows
+without counting a run twice.
+
 ## What is NexusHub?
 
 NexusHub is an open-source, **self-hosted platform for building, running and managing AI agents** — think Dify or LangSmith, but lighter, simpler, and entirely on your own infrastructure.
